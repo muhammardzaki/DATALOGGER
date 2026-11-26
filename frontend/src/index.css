@@ -1,0 +1,180 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: #f8f9ff;
+    color: #0b1c30;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Custom subtle scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #eff4ff;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #c4c5d7;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #747686;
+  }
+}
+
+.mono-num {
+  font-family: 'JetBrains Mono', 'Roboto Mono', 'Fira Code', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pulsing radar dot */
+@keyframes radar-pulse {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.7);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 6px rgba(5, 150, 105, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(5, 150, 105, 0);
+  }
+}
+
+.radar-beacon {
+  animation: radar-pulse 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+/* Cross-browser accessible custom range slider for AC Dimmer power control */
+input[type="range"].dimmer-slider {
+  --slider-track-size: 0.625rem;
+  --slider-thumb-size: 1.375rem;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-track-color: #cbd5e1;
+  --slider-fill-color: #0d9488;
+  --slider-thumb-color: #0f766e;
+  --slider-thumb-ring: #ffffff;
+  --slider-direction: to right;
+
+  --attr-min: 0;
+  --attr-max: 75;
+  --control-value: 0;
+  --slider-progress: calc(
+    progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%
+  );
+
+  appearance: none;
+  -webkit-appearance: none;
+  inline-size: 100%;
+  block-size: 2.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].dimmer-slider:dir(rtl) {
+  --slider-direction: to left;
+}
+
+@supports not (opacity: progress(1, 0, 100)) {
+  input[type="range"].dimmer-slider {
+    --slider-progress: calc(
+      (var(--control-value) - var(--attr-min)) /
+      (var(--attr-max) - var(--attr-min)) * 100%
+    );
+  }
+}
+
+input[type="range"].dimmer-slider.dimmer-slider-dark {
+  --slider-track-color: #334155;
+  --slider-fill-color: #14b8a6;
+  --slider-thumb-color: #2dd4bf;
+  --slider-thumb-ring: #0f172a;
+}
+
+/* WebKit/Blink track and thumb */
+input[type="range"].dimmer-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    var(--slider-direction),
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+input[type="range"].dimmer-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc(
+    (var(--slider-track-size) - var(--slider-thumb-size)) / 2
+  );
+  border: 2.5px solid var(--slider-thumb-ring);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+input[type="range"].dimmer-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.38);
+}
+
+input[type="range"].dimmer-slider:active::-webkit-slider-thumb {
+  transform: scale(1.14);
+}
+
+/* Firefox track, progress, and thumb */
+input[type="range"].dimmer-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type="range"].dimmer-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+input[type="range"].dimmer-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 2.5px solid var(--slider-thumb-ring);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+input[type="range"].dimmer-slider:hover::-moz-range-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.38);
+}
+
+input[type="range"].dimmer-slider:active::-moz-range-thumb {
+  transform: scale(1.14);
+}
+
+input[type="range"].dimmer-slider:focus-visible {
+  outline: 2px solid var(--slider-fill-color);
+  outline-offset: 3px;
+  border-radius: 6px;
+}

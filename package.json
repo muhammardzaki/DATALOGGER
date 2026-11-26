@@ -1,0 +1,26 @@
+{
+  "name": "datalogger-16ch-lux-meter",
+  "version": "1.0.0",
+  "description": "16-Channel Distributed Lux Meter Telemetry Dashboard (ESP32 Mesh + Raspberry Pi 4 Edge Host)",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "server": "python backend/app.py",
+    "start": "python backend/app.py"
+  },
+  "keywords": [
+    "telemetry",
+    "lux-meter",
+    "veml7700",
+    "sen0390",
+    "esp32",
+    "raspberry-pi",
+    "iot",
+    "recharts",
+    "react",
+    "flask"
+  ],
+  "author": "Ammar",
+  "license": "MIT"
+}

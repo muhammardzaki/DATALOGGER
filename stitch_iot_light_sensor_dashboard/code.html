@@ -1,0 +1,829 @@
+<!DOCTYPE html><html lang="en" style=""><svg class="inline-defs-container" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"></svg><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_dashboard" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-error":"#ffffff","outline-variant":"#c4c5d7","surface-bright":"#f8f9ff","tertiary":"#004f35","outline":"#747686","error-container":"#ffdad6","surface-variant":"#d3e4fe","secondary-fixed":"#dae2fd","surface-container-lowest":"#ffffff","inverse-on-surface":"#eaf1ff","surface-tint":"#2151da","secondary":"#565e74","on-background":"#0b1c30","primary-fixed-dim":"#b7c4ff","on-secondary-container":"#5c647a","on-surface":"#0b1c30","secondary-container":"#dae2fd","on-primary":"#ffffff","error":"#ba1a1a","surface-container-high":"#dce9ff","on-error-container":"#93000a","secondary-fixed-dim":"#bec6e0","on-primary-fixed-variant":"#0039b5","surface-container-low":"#eff4ff","inverse-primary":"#b7c4ff","on-secondary-fixed":"#131b2e","on-secondary-fixed-variant":"#3f465c","on-tertiary-fixed-variant":"#005137","primary":"#0037b0","on-primary-container":"#cad3ff","on-tertiary":"#ffffff","surface-container":"#e5eeff","on-tertiary-fixed":"#002114","surface":"#f8f9ff","tertiary-fixed-dim":"#68dba9","tertiary-fixed":"#85f8c4","surface-dim":"#cbdbf5","tertiary-container":"#006948","background":"#f8f9ff","surface-container-highest":"#d3e4fe","on-primary-fixed":"#001551","primary-fixed":"#dce1ff","primary-container":"#1d4ed8","on-surface-variant":"#434655","inverse-surface":"#213145","on-secondary":"#ffffff","on-tertiary-container":"#76eab6"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-xs":"0.25rem","space-md":"0.75rem","space-sm":"0.5rem","gutter-mobile":"0.5rem","space-xl":"1.5rem","margin-mobile":"0.75rem","space-lg":"1rem","margin":"1.5rem","gutter":"1rem"},"fontFamily":{"label-mono":["JetBrains Mono"],"display-lg-mobile":["Geist"],"headline-md":["Geist"],"body-default":["JetBrains Mono"],"metric-xl":["JetBrains Mono"],"display-lg":["Geist"],"metric-lg":["JetBrains Mono"],"headline-sm":["Geist"],"body-sm":["JetBrains Mono"]},"fontSize":{"label-mono":["10px",{"lineHeight":"14px","letterSpacing":"0.05em","fontWeight":"500"}],"display-lg-mobile":["24px",{"lineHeight":"32px","letterSpacing":"-0.01em","fontWeight":"600"}],"headline-md":["20px",{"lineHeight":"28px","letterSpacing":"-0.015em","fontWeight":"600"}],"body-default":["13px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}],"metric-xl":["28px",{"lineHeight":"32px","letterSpacing":"-0.02em","fontWeight":"500"}],"display-lg":["32px",{"lineHeight":"40px","letterSpacing":"-0.02em","fontWeight":"600"}],"metric-lg":["20px",{"lineHeight":"24px","letterSpacing":"-0.01em","fontWeight":"500"}],"headline-sm":["16px",{"lineHeight":"24px","letterSpacing":"-0.01em","fontWeight":"500"}],"body-sm":["11px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"400"}]}}}};</script></head><body class="bg-surface font-body-default text-body-default text-on-surface antialiased"><svg class="inline-defs-container" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"></svg><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_dashboard" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-error":"#ffffff","outline-variant":"#c4c5d7","surface-bright":"#f8f9ff","tertiary":"#004f35","outline":"#747686","error-container":"#ffdad6","surface-variant":"#d3e4fe","secondary-fixed":"#dae2fd","surface-container-lowest":"#ffffff","inverse-on-surface":"#eaf1ff","surface-tint":"#2151da","secondary":"#565e74","on-background":"#0b1c30","primary-fixed-dim":"#b7c4ff","on-secondary-container":"#5c647a","on-surface":"#0b1c30","secondary-container":"#dae2fd","on-primary":"#ffffff","error":"#ba1a1a","surface-container-high":"#dce9ff","on-error-container":"#93000a","secondary-fixed-dim":"#bec6e0","on-primary-fixed-variant":"#0039b5","surface-container-low":"#eff4ff","inverse-primary":"#b7c4ff","on-secondary-fixed":"#131b2e","on-secondary-fixed-variant":"#3f465c","on-tertiary-fixed-variant":"#005137","primary":"#0037b0","on-primary-container":"#cad3ff","on-tertiary":"#ffffff","surface-container":"#e5eeff","on-tertiary-fixed":"#002114","surface":"#f8f9ff","tertiary-fixed-dim":"#68dba9","tertiary-fixed":"#85f8c4","surface-dim":"#cbdbf5","tertiary-container":"#006948","background":"#f8f9ff","surface-container-highest":"#d3e4fe","on-primary-fixed":"#001551","primary-fixed":"#dce1ff","primary-container":"#1d4ed8","on-surface-variant":"#434655","inverse-surface":"#213145","on-secondary":"#ffffff","on-tertiary-container":"#76eab6"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-xs":"0.25rem","space-md":"0.75rem","space-sm":"0.5rem","gutter-mobile":"0.5rem","space-xl":"1.5rem","margin-mobile":"0.75rem","space-lg":"1rem","margin":"1.5rem","gutter":"1rem"},"fontFamily":{"label-mono":["JetBrains Mono"],"display-lg-mobile":["Geist"],"headline-md":["Geist"],"body-default":["JetBrains Mono"],"metric-xl":["JetBrains Mono"],"display-lg":["Geist"],"metric-lg":["JetBrains Mono"],"headline-sm":["Geist"],"body-sm":["JetBrains Mono"]},"fontSize":{"label-mono":["10px",{"lineHeight":"14px","letterSpacing":"0.05em","fontWeight":"500"}],"display-lg-mobile":["24px",{"lineHeight":"32px","letterSpacing":"-0.01em","fontWeight":"600"}],"headline-md":["20px",{"lineHeight":"28px","letterSpacing":"-0.015em","fontWeight":"600"}],"body-default":["13px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}],"metric-xl":["28px",{"lineHeight":"32px","letterSpacing":"-0.02em","fontWeight":"500"}],"display-lg":["32px",{"lineHeight":"40px","letterSpacing":"-0.02em","fontWeight":"600"}],"metric-lg":["20px",{"lineHeight":"24px","letterSpacing":"-0.01em","fontWeight":"500"}],"headline-sm":["16px",{"lineHeight":"24px","letterSpacing":"-0.01em","fontWeight":"500"}],"body-sm":["11px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"400"}]}}}};</script><svg class="inline-defs-container" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"></svg><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_dashboard" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-error":"#ffffff","outline-variant":"#c4c5d7","surface-bright":"#f8f9ff","tertiary":"#004f35","outline":"#747686","error-container":"#ffdad6","surface-variant":"#d3e4fe","secondary-fixed":"#dae2fd","surface-container-lowest":"#ffffff","inverse-on-surface":"#eaf1ff","surface-tint":"#2151da","secondary":"#565e74","on-background":"#0b1c30","primary-fixed-dim":"#b7c4ff","on-secondary-container":"#5c647a","on-surface":"#0b1c30","secondary-container":"#dae2fd","on-primary":"#ffffff","error":"#ba1a1a","surface-container-high":"#dce9ff","on-error-container":"#93000a","secondary-fixed-dim":"#bec6e0","on-primary-fixed-variant":"#0039b5","surface-container-low":"#eff4ff","inverse-primary":"#b7c4ff","on-secondary-fixed":"#131b2e","on-secondary-fixed-variant":"#3f465c","on-tertiary-fixed-variant":"#005137","primary":"#0037b0","on-primary-container":"#cad3ff","on-tertiary":"#ffffff","surface-container":"#e5eeff","on-tertiary-fixed":"#002114","surface":"#f8f9ff","tertiary-fixed-dim":"#68dba9","tertiary-fixed":"#85f8c4","surface-dim":"#cbdbf5","tertiary-container":"#006948","background":"#f8f9ff","surface-container-highest":"#d3e4fe","on-primary-fixed":"#001551","primary-fixed":"#dce1ff","primary-container":"#1d4ed8","on-surface-variant":"#434655","inverse-surface":"#213145","on-secondary":"#ffffff","on-tertiary-container":"#76eab6"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-xs":"0.25rem","space-md":"0.75rem","space-sm":"0.5rem","gutter-mobile":"0.5rem","space-xl":"1.5rem","margin-mobile":"0.75rem","space-lg":"1rem","margin":"1.5rem","gutter":"1rem"},"fontFamily":{"label-mono":["JetBrains Mono"],"display-lg-mobile":["Geist"],"headline-md":["Geist"],"body-default":["JetBrains Mono"],"metric-xl":["JetBrains Mono"],"display-lg":["Geist"],"metric-lg":["JetBrains Mono"],"headline-sm":["Geist"],"body-sm":["JetBrains Mono"]},"fontSize":{"label-mono":["10px",{"lineHeight":"14px","letterSpacing":"0.05em","fontWeight":"500"}],"display-lg-mobile":["24px",{"lineHeight":"32px","letterSpacing":"-0.01em","fontWeight":"600"}],"headline-md":["20px",{"lineHeight":"28px","letterSpacing":"-0.015em","fontWeight":"600"}],"body-default":["13px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}],"metric-xl":["28px",{"lineHeight":"32px","letterSpacing":"-0.02em","fontWeight":"500"}],"display-lg":["32px",{"lineHeight":"40px","letterSpacing":"-0.02em","fontWeight":"600"}],"metric-lg":["20px",{"lineHeight":"24px","letterSpacing":"-0.01em","fontWeight":"500"}],"headline-sm":["16px",{"lineHeight":"24px","letterSpacing":"-0.01em","fontWeight":"500"}],"body-sm":["11px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"400"}]}}}};</script><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-outline-variant/30"><div class="flex flex-col"><div class="h-14 px-space-lg flex items-center justify-between border-b border-outline-variant/30 bg-surface-container-lowest"><div class="flex items-center gap-space-sm"><div class="w-2.5 h-2.5 bg-primary rounded-none"></div><span class="font-label-mono text-label-mono tracking-wider font-semibold text-on-surface uppercase">lUX-mETER</span></div><span class="font-label-mono text-label-mono text-tertiary bg-tertiary-fixed/20 px-1 py-0.5 rounded">ONLINE</span></div><div class="px-space-lg py-space-sm bg-surface-container-low/50 border-b border-outline-variant/20"><div class="font-label-mono text-label-mono text-on-surface-variant uppercase tracking-wider">INSTRUMENTATION CORE</div></div><nav class="flex flex-col gap-1 p-space-sm" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><a aria-current="page" class="flex items-center gap-space-md px-space-md py-space-sm transition-colors bg-primary-container text-on-primary font-medium rounded-lg" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px]">grid_view</span><span class="font-headline-sm text-headline-sm">Dashboard</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="node-management" href="#"><span class="material-symbols-outlined text-[18px]">hub</span><span class="font-headline-sm text-headline-sm">Node Management</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="export-data" href="#"><span class="material-symbols-outlined text-[18px]">data_exploration</span><span class="font-headline-sm text-headline-sm">Export Data</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="system-config" href="#"><span class="material-symbols-outlined text-[18px]">tune</span><span class="font-headline-sm text-headline-sm">System Config</span></a></nav></div><div class="p-space-md border-t border-outline-variant/30 bg-surface-container-lowest"><div class="flex flex-col gap-1.5 p-space-sm bg-surface-container-low rounded-lg border border-outline-variant/20"><div class="flex items-center justify-between"></div><div class="flex items-center justify-between"><span class="font-label-mono text-label-mono text-on-surface-variant uppercase">BUS LATENCY</span><span class="font-label-mono text-label-mono text-tertiary font-semibold">1.42 ms</span></div><div class="flex items-center justify-between"><span class="font-label-mono text-label-mono text-on-surface-variant uppercase">Sensor</span><span class="font-label-mono text-label-mono text-on-surface font-semibold">VEML7700</span></div></div></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-14 bg-surface-container-lowest/95 backdrop-blur-md z-40 border-b border-outline-variant/30 px-space-lg flex items-center justify-between"><div class="flex items-center gap-space-lg"><div class="flex flex-col"><span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-surface">Rooftop</span><span class="font-label-mono text-label-mono text-on-surface-variant uppercase tracking-wider">Multi-Lux Meter</span></div><div class="h-6 w-px bg-outline-variant/40 hidden sm:block"></div><div class="hidden md:flex items-center gap-1.5 font-label-mono text-label-mono text-on-surface-variant"><span class="hover:text-on-surface cursor-pointer">ROOT</span><span class="">/</span><span class="hover:text-on-surface cursor-pointer">TELEM-LOGGER</span><span class="">/</span><span class="text-primary font-semibold">LIVE-STREAM</span></div></div><div class="flex items-center gap-space-md"><div class="hidden xl:flex items-center gap-2 px-space-sm py-1 bg-tertiary-fixed/15 border border-tertiary/20 rounded"><span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span><span class="font-label-mono text-label-mono text-tertiary font-semibold uppercase tracking-wider">10/10 NODES MESH-SYNCED</span></div><div class="hidden lg:flex items-center gap-1.5 px-space-sm py-1 bg-surface-container-low border border-outline-variant/20 rounded font-label-mono text-label-mono text-on-surface-variant"><span class="material-symbols-outlined text-[14px]">schedule</span><span class="text-on-surface font-medium">UTC 14:38:09.42</span></div><div class="flex items-center bg-surface-container-low border border-outline-variant/30 rounded p-0.5"><button class="px-2 py-0.5 font-label-mono text-label-mono bg-surface-container-lowest shadow-sm rounded text-on-surface font-semibold">1H</button><button class="px-2 py-0.5 font-label-mono text-label-mono text-on-surface-variant hover:text-on-surface">6H</button><button class="px-2 py-0.5 font-label-mono text-label-mono text-on-surface-variant hover:text-on-surface">24H</button></div><div class="h-6 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-sm pl-1"><div class="text-right hidden sm:flex flex-col"><span class="font-headline-sm text-headline-sm leading-tight font-medium text-on-surface">Ammar</span><span class="font-label-mono text-label-mono text-on-surface-variant leading-none">Technician</span></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="w-full pt-14 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Top Telemetry Subheader / Control Strip -->
+<div class="bg-surface-container-lowest px-space-xl py-space-md shadow-sm mb-space-lg flex flex-wrap items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-lg">
+<div class="flex items-center gap-space-sm">
+<span class="w-2.5 h-2.5 bg-primary-container rounded-none"></span>
+<h1 class="font-headline-md text-headline-md font-semibold text-on-surface tracking-tight">ARRAY MONITOR: 10-CH LUX METER</h1>
+</div>
+<div class="hidden md:flex items-center gap-space-xs font-label-mono text-label-mono text-on-surface-variant">
+<span class="bg-surface-container px-1.5 py-0.5 rounded">VEML7700 with ESP32</span>
+<span class="">•</span>
+<span class="text-tertiary font-semibold">IES-RP-1-20 COMPLIANT</span>
+</div>
+</div>
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-1.5 bg-surface-container-low px-2 py-1 rounded">
+<span class="material-symbols-outlined text-tertiary text-[16px] animate-pulse">radio_button_checked</span>
+<span class="font-label-mono text-label-mono text-on-surface font-medium">SAMPLING: 1000ms</span>
+</div>
+<div class="flex items-center gap-1.5 bg-surface-container-low px-2 py-1 rounded">
+<span class="font-label-mono text-label-mono text-on-surface-variant uppercase">PACKET LOSS:</span>
+<span class="font-label-mono text-label-mono text-tertiary font-semibold">0.000%</span>
+</div>
+<button class="bg-primary text-on-primary px-3 py-1 rounded font-label-mono text-label-mono uppercase tracking-wider hover:bg-primary-container transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">refresh</span> SYNC ARRAY
+      </button>
+</div>
+</div>
+<div class="px-space-xl pb-space-xl space-y-space-lg">
+<!-- 1. Global System Summary KPI Cards (4 Cards) -->
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-space-md">
+<!-- Card 1: Mean Lux -->
+<div class="bg-surface-container-lowest p-space-lg shadow-sm rounded flex flex-col justify-between relative overflow-hidden">
+<div class="absolute top-0 left-0 right-0 h-1 bg-primary"></div>
+<div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-mono text-label-mono mb-1">
+<span class="uppercase tracking-wider">MEAN INDOOR ILLUMINANCE</span>
+<span class="text-secondary font-semibold">CH.01–10 AVG</span>
+</div>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-metric-xl text-metric-xl font-bold text-on-surface tracking-tight" id="meanLuxValue">530.9</span>
+<span class="font-label-mono text-label-mono text-on-surface-variant">Lux (lx)</span>
+</div>
+<div class="flex items-center gap-2 mt-2">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-label-mono bg-tertiary-fixed/30 text-tertiary font-semibold">
+              +12.4 lx vs baseline
+            </span>
+<span class="font-label-mono text-label-mono text-on-surface-variant">Target: 500 lx</span>
+</div>
+</div>
+<div class="mt-4 pt-3 bg-surface-container-low/40 -mx-space-lg -mb-space-lg px-space-lg pb-3">
+<div class="flex justify-between items-center text-[10px] font-label-mono text-on-surface-variant mb-1">
+<span class="">ACCEPTABLE RANGE</span>
+<span class="text-on-surface font-medium">300 – 750 Lux</span>
+</div>
+<div class="w-full bg-surface-container-high h-1.5 rounded-full overflow-hidden flex">
+<div class="bg-secondary-fixed w-[28%]"></div>
+<div class="bg-tertiary w-[52%] relative">
+<div class="absolute right-2 top-0 bottom-0 w-1 bg-on-tertiary"></div>
+</div>
+<div class="bg-secondary-fixed w-[20%]"></div>
+</div>
+</div>
+</div>
+<!-- Card 2: Total Active Nodes -->
+<div class="bg-surface-container-lowest p-space-lg shadow-sm rounded flex flex-col justify-between relative overflow-hidden">
+<div class="absolute top-0 left-0 right-0 h-1 bg-tertiary"></div>
+<div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-mono text-label-mono mb-1">
+<span class="uppercase tracking-wider">ACTIVE TRANSDUCER NODES</span>
+<span class="px-1.5 py-0.5 rounded font-label-mono text-label-mono bg-tertiary-fixed/30 text-tertiary font-semibold">100% OPERATIONAL</span>
+</div>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-metric-xl text-metric-xl font-bold text-on-surface tracking-tight">10</span>
+<span class="font-headline-md text-headline-md text-on-surface-variant">/ 10</span>
+<span class="font-label-mono text-label-mono text-on-surface-variant ml-auto">ONLINE</span>
+</div>
+<div class="flex items-center gap-2 mt-2">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-ping"></span>
+<span class="font-label-mono text-label-mono text-on-surface font-medium">Mesh RSSI -68 dBm avg</span>
+</div>
+</div>
+<div class="mt-4 pt-3 bg-surface-container-low/40 -mx-space-lg -mb-space-lg px-space-lg pb-3 flex items-center justify-between">
+<span class="font-label-mono text-label-mono text-on-surface-variant uppercase">BUS PROTOCOL</span>
+<span class="font-label-mono text-label-mono text-on-surface font-semibold">EspNow</span>
+</div>
+</div>
+<!-- Card 3: Master System Status -->
+<div class="bg-surface-container-lowest p-space-lg shadow-sm rounded flex flex-col justify-between relative overflow-hidden">
+<div class="absolute top-0 left-0 right-0 h-1 bg-primary-container"></div>
+<div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-mono text-label-mono mb-1">
+<span class="uppercase tracking-wider">BUS SUBSYSTEM TELEMETRY</span>
+<span class="text-tertiary font-label-mono text-label-mono font-semibold">SYS_OK</span>
+</div>
+<div class="mt-1">
+<div class="font-headline-sm text-headline-sm font-semibold text-on-surface">NOMINAL OPERATION</div>
+<div class="font-label-mono text-label-mono text-on-surface-variant mt-0.5">All 10 Optical Bus Channels Locked</div>
+</div>
+<div class="flex items-center gap-3 mt-3">
+<div class="flex flex-col">
+<span class="font-label-mono text-body-sm text-on-surface-variant">Condition</span>
+<span class="font-label-mono text-label-mono text-tertiary font-semibold">Deep Sleep</span>
+</div>
+<div class="h-6 w-px bg-surface-container-high"></div>
+<div class="flex flex-col">
+<span class="font-label-mono text-body-sm text-on-surface-variant">JITTER</span>
+<span class="font-label-mono text-label-mono text-on-surface font-semibold">0.12 ms</span>
+</div>
+</div>
+</div>
+<div class="mt-4 pt-3 bg-surface-container-low/40 -mx-space-lg -mb-space-lg px-space-lg pb-3 flex items-center justify-between">
+<span class="font-label-mono text-label-mono text-on-surface-variant uppercase">SAMPLING CLOCK</span>
+<span class="font-label-mono text-label-mono text-on-surface font-semibold">TCXO ±0.5 PPM</span>
+</div>
+</div>
+<!-- Card 4: Fleet Battery Health -->
+<div class="bg-surface-container-lowest p-space-lg shadow-sm rounded flex flex-col justify-between relative overflow-hidden">
+<div class="absolute top-0 left-0 right-0 h-1 bg-secondary"></div>
+<div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-mono text-label-mono mb-1">
+<span class="uppercase tracking-wider">FLEET POWER PROFILE</span>
+<span class="text-on-surface font-label-mono text-label-mono">LiFePO4 3.2-4.2V</span>
+</div>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-metric-xl text-metric-xl font-bold text-on-surface tracking-tight">3.82</span>
+<span class="font-label-mono text-label-mono text-on-surface-variant">V Mean</span>
+</div>
+<div class="flex items-center gap-2 mt-2">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-label-mono bg-surface-container-high text-on-surface font-medium">
+              MIN: NODE 07 @ 3.58V
+            </span>
+<span class="font-label-mono text-label-mono text-tertiary font-semibold">HEALTHY</span>
+</div>
+</div>
+<div class="mt-4 pt-3 bg-surface-container-low/40 -mx-space-lg -mb-space-lg px-space-lg pb-3 flex items-center justify-between">
+<span class="font-label-mono text-label-mono text-on-surface-variant uppercase">EST. RETENTION</span>
+<span class="font-label-mono text-label-mono text-on-surface font-semibold">189 DAYS REMAINING</span>
+</div>
+</div>
+</div>
+<!-- 2. Primary Multi-Line Telemetry Chart Section (Centerpiece) -->
+<div class="bg-surface-container-lowest rounded shadow-sm overflow-hidden">
+<!-- Section Header & Controls -->
+<div class="p-space-lg bg-surface-container-lowest flex flex-col lg:flex-row lg:items-center justify-between gap-space-md shadow-sm">
+<div class="flex flex-col">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">ssid_chart</span>
+<h2 class="font-headline-md text-headline-md font-semibold text-on-surface tracking-tight">Multi-Node Diurnal Lux Spectrum (10 Channels)</h2>
+</div>
+<p class="font-label-mono text-label-mono text-on-surface-variant uppercase tracking-wider mt-0.5">
+            Calibrated Photopic V(λ) Response • 10 Simultaneous Continuous Data Streams • UTC Chrono Scale
+          </p>
+</div>
+<div class="flex flex-wrap items-center gap-space-sm">
+<!-- Scale switcher -->
+<div class="flex items-center bg-surface-container-low rounded p-0.5">
+<button class="px-2.5 py-1 font-label-mono text-label-mono bg-surface-container-lowest text-on-surface font-semibold rounded shadow-sm">Linear (lx)</button>
+<button class="px-2.5 py-1 font-label-mono text-label-mono text-on-surface-variant hover:text-on-surface">Log10</button>
+<button class="px-2.5 py-1 font-label-mono text-label-mono text-on-surface-variant hover:text-on-surface">Δ Mean</button>
+</div>
+<!-- Time Horizon switcher -->
+<div class="flex items-center bg-surface-container-low rounded p-0.5">
+<button class="px-2 py-1 font-label-mono text-label-mono text-on-surface-variant hover:text-on-surface">15m</button>
+<button class="px-2 py-1 font-label-mono text-label-mono text-on-surface-variant hover:text-on-surface">1h</button>
+<button class="px-2 py-1 font-label-mono text-label-mono text-on-surface-variant hover:text-on-surface">6h</button>
+<button class="px-2 py-1 font-label-mono text-label-mono bg-primary text-on-primary font-semibold rounded">24h</button>
+</div>
+<!-- Quick Tools -->
+<button class="bg-surface-container-low hover:bg-surface-container px-3 py-1 rounded text-on-surface font-label-mono text-label-mono flex items-center gap-1.5 transition-colors" id="exportCsvBtn">
+<span class="material-symbols-outlined text-[15px]">download</span>
+<span class="">CSV EXPORT</span>
+</button>
+<button class="bg-surface-container-low hover:bg-surface-container p-1 rounded text-on-surface" title="Chart Options">
+<span class="material-symbols-outlined text-[18px]">fullscreen</span>
+</button>
+</div>
+</div>
+<!-- Main High-Definition SVG Visualization -->
+<div class="p-space-lg relative bg-surface-container-lowest">
+<!-- Chart Canvas Container -->
+<div class="w-full relative h-[360px] md:h-[420px]">
+<svg class="w-full h-full select-none" id="luxChartSvg" preserveAspectRatio="none" viewBox="0 0 1000 400">
+<defs>
+<!-- Faint gradient fills -->
+<linearGradient id="blueGrad" x1="0" x2="0" y1="0" y2="1">
+<stop offset="0%" stop-color="#2563eb" stop-opacity="0.08"></stop>
+<stop offset="100%" stop-color="#2563eb" stop-opacity="0.0"></stop>
+</linearGradient>
+<linearGradient id="emeraldGrad" x1="0" x2="0" y1="0" y2="1">
+<stop offset="0%" stop-color="#059669" stop-opacity="0.08"></stop>
+<stop offset="100%" stop-color="#059669" stop-opacity="0.0"></stop>
+</linearGradient>
+<linearGradient id="coralGrad" x1="0" x2="0" y1="0" y2="1">
+<stop offset="0%" stop-color="#db2777" stop-opacity="0.06"></stop>
+<stop offset="100%" stop-color="#db2777" stop-opacity="0.0"></stop>
+</linearGradient>
+<!-- Target band hatch pattern -->
+<pattern height="8" id="targetHatch" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse" width="8">
+<line stroke="#d3e4fe" stroke-width="1.5" x1="0" x2="0" y1="0" y2="8"></line>
+</pattern>
+</defs>
+<!-- Target Recommended Lux Range Band (300lx to 750lx) -> y: 290 to 160 approx -->
+<rect fill="url(#targetHatch)" height="135" opacity="0.3" width="900" x="70" y="160"></rect>
+<line opacity="0.4" stroke="#747686" stroke-dasharray="3,3" stroke-width="0.8" x1="70" x2="970" y1="160" y2="160"></line>
+<line opacity="0.4" stroke="#747686" stroke-dasharray="3,3" stroke-width="0.8" x1="70" x2="970" y1="295" y2="295"></line>
+<text fill="#565e74" font-family="JetBrains Mono" font-size="9" text-anchor="end" x="965" y="154">CIE UPPER THRESHOLD (750 lx)</text>
+<text fill="#565e74" font-family="JetBrains Mono" font-size="9" text-anchor="end" x="965" y="309">CIE LOWER THRESHOLD (300 lx)</text>
+<!-- Horizontal Gridlines & Y-Axis Scale Values -->
+<!-- 1200 lx -->
+<line stroke="#e5eeff" stroke-width="1" x1="70" x2="970" y1="35" y2="35"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="end" x="60" y="39">1200 lx</text>
+<!-- 1000 lx -->
+<line stroke="#e5eeff" stroke-width="1" x1="70" x2="970" y1="90" y2="90"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="end" x="60" y="94">1000 lx</text>
+<!-- 750 lx -->
+<line stroke="#e5eeff" stroke-width="1" x1="70" x2="970" y1="160" y2="160"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="end" x="60" y="164">750 lx</text>
+<!-- 500 lx -->
+<line stroke="#e5eeff" stroke-width="1" x1="70" x2="970" y1="230" y2="230"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="end" x="60" y="234">500 lx</text>
+<!-- 300 lx -->
+<line stroke="#e5eeff" stroke-width="1" x1="70" x2="970" y1="295" y2="295"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="end" x="60" y="299">300 lx</text>
+<!-- 0 lx -->
+<line stroke="#c4c5d7" stroke-width="1.2" x1="70" x2="970" y1="370" y2="370"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="end" x="60" y="374">0 lx</text>
+<!-- Vertical Timeline Gridlines & X-Axis Labels -->
+<!-- 08:00 -->
+<line stroke="#e5eeff" stroke-dasharray="2,2" stroke-width="1" x1="120" x2="120" y1="35" y2="370"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="middle" x="120" y="388">08:00</text>
+<!-- 10:00 -->
+<line stroke="#e5eeff" stroke-dasharray="2,2" stroke-width="1" x1="280" x2="280" y1="35" y2="370"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="middle" x="280" y="388">10:00</text>
+<!-- 12:00 (Solar Peak) -->
+<line stroke="#d3e4fe" stroke-width="1.2" x1="450" x2="450" y1="35" y2="370"></line>
+<text fill="#0037b0" font-family="JetBrains Mono" font-size="10" font-weight="600" text-anchor="middle" x="450" y="388">12:00 [SOLAR NOON]</text>
+<!-- 14:00 -->
+<line stroke="#e5eeff" stroke-dasharray="2,2" stroke-width="1" x1="620" x2="620" y1="35" y2="370"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="middle" x="620" y="388">14:00</text>
+<!-- 16:00 -->
+<line stroke="#e5eeff" stroke-dasharray="2,2" stroke-width="1" x1="790" x2="790" y1="35" y2="370"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="middle" x="790" y="388">16:00</text>
+<!-- 18:00 -->
+<line stroke="#e5eeff" stroke-dasharray="2,2" stroke-width="1" x1="950" x2="950" y1="35" y2="370"></line>
+<text fill="#747686" font-family="JetBrains Mono" font-size="10" text-anchor="middle" x="950" y="388">18:00</text>
+<!-- Active Cursor Indicator Line (simulated current time 14:38) -->
+<line stroke="#0037b0" stroke-dasharray="3,2" stroke-width="1.5" x1="675" x2="675" y1="25" y2="370"></line>
+<polygon fill="#0037b0" points="670,20 680,20 675,26"></polygon>
+<rect fill="#0037b0" height="15" rx="2" width="60" x="645" y="6"></rect>
+<text fill="#ffffff" font-family="JetBrains Mono" font-size="9" font-weight="600" text-anchor="middle" x="675" y="17">LIVE T</text>
+<!-- Continuous Data Curves (10 Nodes) -->
+<!-- 1. Node 01 - West Perimeter Glass (#2563eb) Peak ~1180lx -->
+<path class="transition-opacity duration-200" d="M 70,335 C 150,330 240,290 320,180 C 400,70 480,40 560,45 C 640,50 675,41 740,75 C 820,130 900,240 970,300" fill="none" id="pathNode1" stroke="#2563eb" stroke-width="2.4"></path>
+<circle cx="675" cy="41" fill="#2563eb" r="4.5" stroke="#ffffff" stroke-width="1.5"></circle>
+<!-- 2. Node 02 - Central Optics Bench A (#059669) Steady ~540lx -->
+<path class="transition-opacity duration-200" d="M 70,240 C 180,238 280,225 380,220 C 480,218 580,219 675,220 C 760,222 860,228 970,235" fill="none" id="pathNode2" stroke="#059669" stroke-width="2.0"></path>
+<circle cx="675" cy="220" fill="#059669" r="3.5" stroke="#ffffff" stroke-width="1.5"></circle>
+<!-- 3. Node 03 - Laser Isolation Darkroom (#d97706) Very Low ~82lx -->
+<path class="transition-opacity duration-200" d="M 70,348 C 180,348 300,346 450,347 C 600,348 675,348 800,348 C 880,347 970,348 970,348" fill="none" id="pathNode3" stroke="#d97706" stroke-width="1.8"></path>
+<circle cx="675" cy="348" fill="#d97706" r="3.5" stroke="#ffffff" stroke-width="1.5"></circle>
+<!-- 4. Node 04 - Photobiology Grow Rack (#7c3aed) High Sustained ~890lx -->
+<path class="transition-opacity duration-200" d="M 70,320 C 140,250 200,120 280,118 C 380,115 500,118 675,119 C 780,120 860,180 970,320" fill="none" id="pathNode4" stroke="#7c3aed" stroke-width="2.0"></path>
+<circle cx="675" cy="119" fill="#7c3aed" r="3.5" stroke="#ffffff" stroke-width="1.5"></circle>
+<!-- 5. Node 05 - East Corridor Hallway (#e11d48) Moderate ~320lx -->
+<path class="transition-opacity duration-200" d="M 70,300 C 180,290 280,285 450,288 C 550,289 675,290 800,292 C 890,295 970,305 970,310" fill="none" id="pathNode5" stroke="#e11d48" stroke-width="1.8"></path>
+<circle cx="675" cy="290" fill="#e11d48" r="3.5" stroke="#ffffff" stroke-width="1.5"></circle>
+<!-- 6. Node 06 - Spectrometry Bay 2 (#0891b2) ~615lx -->
+<path class="transition-opacity duration-200" d="M 70,250 C 160,245 280,200 400,195 C 520,190 600,198 675,200 C 780,205 880,225 970,240" fill="none" id="pathNode6" stroke="#0891b2" stroke-width="2.0"></path>
+<circle cx="675" cy="200" fill="#0891b2" r="3.5" stroke="#ffffff" stroke-width="1.5"></circle>
+<!-- 7. Node 07 - Cleanroom Entry Airshower (#db2777) ~450lx -->
+<path class="transition-opacity duration-200" d="M 70,270 C 180,265 300,245 420,248 C 540,246 620,247 675,248 C 760,250 860,258 970,265" fill="none" id="pathNode7" stroke="#db2777" stroke-width="1.8"></path>
+<circle cx="675" cy="248" fill="#db2777" r="3.5" stroke="#ffffff" stroke-width="1.5"></circle>
+<!-- 8. Node 08 - Calibration Blackbox Room (#4f46e5) Near Zero ~12lx -->
+<path class="transition-opacity duration-200" d="M 70,366 C 180,366 320,366 450,366 C 580,366 675,366 800,366 C 890,366 970,366 970,366" fill="none" id="pathNode8" stroke="#4f46e5" stroke-dasharray="4,2" stroke-width="1.8"></path>
+<circle cx="675" cy="366" fill="#4f46e5" r="3.5" stroke="#ffffff" stroke-width="1.5"></circle>
+<!-- 9. Node 09 - South Facade Atrium (#65a30d) High Daylight ~940lx -->
+<path class="transition-opacity duration-200" d="M 70,330 C 160,310 260,220 360,130 C 450,85 550,88 640,95 C 675,105 760,140 850,220 C 920,290 970,325 970,335" fill="none" id="pathNode9" stroke="#65a30d" stroke-width="2.2"></path>
+<circle cx="675" cy="105" fill="#65a30d" r="4.0" stroke="#ffffff" stroke-width="1.5"></circle>
+<!-- 10. Node 10 - Server Rack Mezzanine (#b45309) Ambient 280lx -->
+<path class="transition-opacity duration-200" d="M 70,310 C 180,305 320,300 440,301 C 560,302 620,301 675,302 C 780,300 880,305 970,312" fill="none" id="pathNode10" stroke="#b45309" stroke-width="1.8"></path>
+<circle cx="675" cy="302" fill="#b45309" r="3.5" stroke="#ffffff" stroke-width="1.5"></circle>
+</svg>
+<!-- Interactive Floating HUD Tooltip at Live-Cursor -->
+<div class="hidden sm:block absolute left-[68%] top-10 pointer-events-none bg-surface-container-lowest/95 backdrop-blur shadow-md p-2 rounded border border-outline-variant/30 text-left">
+<div class="flex items-center justify-between gap-4 font-label-mono text-label-mono pb-1 border-b border-surface-container-high">
+<span class="text-primary font-bold">T = 14:38:09 UTC</span>
+<span class="text-tertiary">10 STREAM DATA</span>
+</div>
+<div class="grid grid-cols-2 gap-x-4 gap-y-0.5 mt-1 font-label-mono text-[10px]">
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#2563eb]"></span><span class="text-on-surface-variant">ND-01:</span><span class="font-bold text-on-surface">1,180 lx</span></div>
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#059669]"></span><span class="text-on-surface-variant">ND-02:</span><span class="font-bold text-on-surface">540 lx</span></div>
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#d97706]"></span><span class="text-on-surface-variant">ND-03:</span><span class="font-bold text-on-surface">82 lx</span></div>
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#7c3aed]"></span><span class="text-on-surface-variant">ND-04:</span><span class="font-bold text-on-surface">890 lx</span></div>
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#e11d48]"></span><span class="text-on-surface-variant">ND-05:</span><span class="font-bold text-on-surface">320 lx</span></div>
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#0891b2]"></span><span class="text-on-surface-variant">ND-06:</span><span class="font-bold text-on-surface">615 lx</span></div>
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#db2777]"></span><span class="text-on-surface-variant">ND-07:</span><span class="font-bold text-on-surface">450 lx</span></div>
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#4f46e5]"></span><span class="text-on-surface-variant">ND-08:</span><span class="font-bold text-on-surface">12 lx</span></div>
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#65a30d]"></span><span class="text-on-surface-variant">ND-09:</span><span class="font-bold text-on-surface">940 lx</span></div>
+<div class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#b45309]"></span><span class="text-on-surface-variant">ND-10:</span><span class="font-bold text-on-surface">280 lx</span></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Interactive 10-Channel Toggle Legend Bar -->
+<div class="bg-surface-container-low/60 p-space-md border-t border-outline-variant/20">
+<div class="flex flex-wrap items-center justify-between gap-space-sm mb-2.5">
+<div class="flex items-center gap-2 font-label-mono text-label-mono text-on-surface-variant uppercase">
+<span class="font-semibold text-on-surface">CHANNELS SELECTOR (CLICK TO TOGGLE TRACE):</span>
+</div>
+<div class="flex items-center gap-2 font-label-mono text-label-mono">
+<button class="text-primary hover:underline font-semibold" id="selectAllBtn">SELECT ALL</button>
+<span class="text-outline-variant">|</span>
+<button class="text-on-surface-variant hover:text-on-surface" id="deselectAllBtn">DESELECT ALL</button>
+</div>
+</div>
+<!-- 10 Channel Toggle Buttons -->
+<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-10 gap-1.5">
+<!-- ND 01 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="1">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#2563eb] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-01</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">1180</span>
+</button>
+<!-- ND 02 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="2">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#059669] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-02</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">540</span>
+</button>
+<!-- ND 03 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="3">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#d97706] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-03</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">82</span>
+</button>
+<!-- ND 04 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="4">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#7c3aed] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-04</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">890</span>
+</button>
+<!-- ND 05 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="5">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#e11d48] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-05</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">320</span>
+</button>
+<!-- ND 06 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="6">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#0891b2] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-06</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">615</span>
+</button>
+<!-- ND 07 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="7">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#db2777] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-07</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">450</span>
+</button>
+<!-- ND 08 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="8">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#4f46e5] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-08</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">12</span>
+</button>
+<!-- ND 09 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="9">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#65a30d] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-09</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">940</span>
+</button>
+<!-- ND 10 -->
+<button class="channel-toggle flex items-center justify-between p-1.5 rounded bg-surface-container-lowest border border-outline-variant/30 text-left hover:border-primary transition-all" data-node="10">
+<div class="flex items-center gap-1.5 truncate">
+<span class="w-2.5 h-2.5 rounded-full bg-[#b45309] flex-shrink-0"></span>
+<span class="font-label-mono text-label-mono font-medium text-on-surface truncate">ND-10</span>
+</div>
+<span class="font-label-mono text-body-sm font-semibold text-on-surface pl-1">280</span>
+</button>
+</div>
+</div>
+</div>
+<!-- 3. 10-Node Sensor Fleet Matrix (Bottom Section) -->
+<div class="space-y-space-md">
+<!-- Matrix Header & Filtering Chips -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">hub</span>
+<h2 class="font-headline-md text-headline-md font-semibold text-on-surface">Node Sensor Fleet Matrix (10 Units)</h2>
+<span class="font-label-mono text-label-mono bg-surface-container px-2 py-0.5 rounded text-on-surface-variant font-medium">REAL-TIME TELEMETRY</span>
+</div>
+<!-- Filter Chips -->
+<div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0" id="matrixFilterBar">
+<button class="filter-chip px-2.5 py-1 rounded font-label-mono text-label-mono bg-primary text-on-primary font-semibold" data-filter="all">ALL (10)</button>
+<button class="filter-chip px-2.5 py-1 rounded font-label-mono text-label-mono bg-surface-container-low text-on-surface-variant hover:text-on-surface" data-filter="window">WINDOW ZONES</button>
+<button class="filter-chip px-2.5 py-1 rounded font-label-mono text-label-mono bg-surface-container-low text-on-surface-variant hover:text-on-surface" data-filter="labs">INTERIOR LABS</button>
+<button class="filter-chip px-2.5 py-1 rounded font-label-mono text-label-mono bg-surface-container-low text-on-surface-variant hover:text-on-surface" data-filter="battery">LOW BATTERY</button>
+</div>
+</div>
+<!-- 2-row x 5-column Responsive Card Grid -->
+<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-space-md" id="nodeCardGrid">
+<!-- Node 01 -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#2563eb]" data-voltage="3.86" data-zone="window">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#2563eb]">NODE 01</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="West Perimeter Glass">Lux Meter 1</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">1,180</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-tertiary bg-tertiary-fixed/30 px-1 py-0.5 rounded">High Lux</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">battery_5_bar</span>
+<span class="font-label-mono text-body-sm text-on-surface font-medium">3.86 V</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-01')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Node 02 -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#059669]" data-voltage="3.84" data-zone="labs">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#059669]">NODE 02</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="Central Optics Bench A">Lux Meter 2</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">540</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-tertiary bg-tertiary-fixed/30 px-1 py-0.5 rounded">Nominal</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">battery_5_bar</span>
+<span class="font-label-mono text-body-sm text-on-surface font-medium">3.84 V</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-02')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Node 03 -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#d97706]" data-voltage="3.79" data-zone="labs">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#d97706]">NODE 03</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="Laser Isolation Darkroom">Lux Meter 3</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">82</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-secondary bg-surface-container px-1 py-0.5 rounded">Dark Spec</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">battery_4_bar</span>
+<span class="font-label-mono text-body-sm text-on-surface font-medium">3.79 V</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-03')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Node 04 -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#7c3aed]" data-voltage="3.88" data-zone="labs">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#7c3aed]">NODE 04</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="Photobiology Grow Rack">Lux Meter 4</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">890</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-tertiary bg-tertiary-fixed/30 px-1 py-0.5 rounded">PAR Sustained</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">battery_6_bar</span>
+<span class="font-label-mono text-body-sm text-on-surface font-medium">3.88 V</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-04')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Node 05 -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#e11d48]" data-voltage="3.74" data-zone="labs">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#e11d48]">NODE 05</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="East Corridor Hallway">Lux Meter 5</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">320</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-secondary bg-surface-container px-1 py-0.5 rounded">Corridor</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">battery_4_bar</span>
+<span class="font-label-mono text-body-sm text-on-surface font-medium">3.74 V</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-05')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Node 06 -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#0891b2]" data-voltage="3.82" data-zone="labs">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#0891b2]">NODE 06</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="Spectrometry Bay 2">Lux Meter 6</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">615</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-tertiary bg-tertiary-fixed/30 px-1 py-0.5 rounded">Optimal</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">battery_5_bar</span>
+<span class="font-label-mono text-body-sm text-on-surface font-medium">3.82 V</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-06')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Node 07 (Low Battery Highlight) -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#db2777]" data-voltage="3.58" data-zone="labs">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#db2777]">NODE 07</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="Cleanroom Entry Airshower">Lux Meter 7</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">450</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-on-secondary-container bg-secondary-container px-1 py-0.5 rounded">Transition</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-error">battery_2_bar</span>
+<span class="font-label-mono text-body-sm text-error font-bold">3.58 V</span>
+<span class="text-[9px] font-label-mono bg-error-container text-on-error-container px-1 rounded ml-0.5">LOW</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-07')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Node 08 -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#4f46e5]" data-voltage="3.85" data-zone="labs">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#4f46e5]">NODE 08</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="Calibration Blackbox Room">Lux Meter 8</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">12</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-secondary bg-surface-container px-1 py-0.5 rounded">Zero Ref</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">battery_5_bar</span>
+<span class="font-label-mono text-body-sm text-on-surface font-medium">3.85 V</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-08')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Node 09 -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#65a30d]" data-voltage="3.91" data-zone="window">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#65a30d]">NODE 09</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="South Facade Atrium">Lux Meter 9</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">940</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-tertiary bg-tertiary-fixed/30 px-1 py-0.5 rounded">Natural Lux</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">battery_6_bar</span>
+<span class="font-label-mono text-body-sm text-on-surface font-medium">3.91 V</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-09')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Node 10 -->
+<div class="node-card bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col justify-between relative border-t-2 border-[#b45309]" data-voltage="3.77" data-zone="labs">
+<div>
+<div class="flex items-center justify-between mb-1">
+<span class="font-label-mono text-label-mono font-bold text-[#b45309]">NODE 10</span>
+<div class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span class="font-label-mono text-[9px] text-tertiary font-medium">ONLINE</span>
+</div>
+</div>
+<div class="font-label-mono text-body-sm font-medium text-on-surface truncate" title="Server Rack Mezzanine">Lux Meter 10</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div>
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface">280</span>
+<span class="font-label-mono text-body-sm text-on-surface-variant">lx</span>
+</div>
+<span class="text-[10px] font-label-mono text-secondary bg-surface-container px-1 py-0.5 rounded">Low Baseline</span>
+</div>
+</div>
+<div class="mt-4 pt-2.5 border-t border-surface-container-high/60 flex items-center justify-between">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">battery_4_bar</span>
+<span class="font-label-mono text-body-sm text-on-surface font-medium">3.77 V</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors text-[10px] font-label-mono flex items-center" onclick="inspectNode('NODE-10')">
+              LOGS <span class="material-symbols-outlined text-[12px] ml-0.5">chevron_right</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Live Telemetry Stream Terminal Strip (Micro-Structured Density) -->
+<div class="bg-surface-container-lowest rounded shadow-sm p-space-md flex flex-col lg:flex-row lg:items-center justify-between gap-space-md font-label-mono text-label-mono">
+<div class="flex items-center gap-space-md">
+<span class="flex items-center gap-1 text-primary font-bold">
+<span class="material-symbols-outlined text-[14px]">terminal</span>
+<span class="">RAW PACKET BUFFER</span>
+</span>
+<span class="text-on-surface-variant hidden md:inline">|</span>
+<span class="text-on-surface truncate max-w-xl">
+          [14:38:09.382] FRAME_ACK(CH01:1180, CH02:540, CH03:082, CH04:890, CH05:320, CH06:615, CH07:450, CH08:012, CH09:940, CH10:280) CHECKSUM_OK 0x7E4A
+        </span>
+</div>
+<div class="flex items-center gap-space-lg text-on-surface-variant">
+<span class="">CRC-32: VALID</span>
+<span class="">QUEUE DEPTH: 0</span>
+<span class="text-tertiary font-semibold">ZERO OVERFLOW</span>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Trace visibility toggles for the 10 nodes
+  const nodePaths = {
+    1: document.getElementById('pathNode1'),
+    2: document.getElementById('pathNode2'),
+    3: document.getElementById('pathNode3'),
+    4: document.getElementById('pathNode4'),
+    5: document.getElementById('pathNode5'),
+    6: document.getElementById('pathNode6'),
+    7: document.getElementById('pathNode7'),
+    8: document.getElementById('pathNode8'),
+    9: document.getElementById('pathNode9'),
+    10: document.getElementById('pathNode10')
+  };
+
+  const channelToggles = document.querySelectorAll('.channel-toggle');
+  channelToggles.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nodeNum = btn.getAttribute('data-node');
+      const path = nodePaths[nodeNum];
+      if (!path) return;
+
+      const isHidden = path.getAttribute('opacity') === '0.1';
+      if (isHidden) {
+        path.setAttribute('opacity', '1');
+        btn.classList.remove('opacity-40');
+      } else {
+        path.setAttribute('opacity', '0.1');
+        btn.classList.add('opacity-40');
+      }
+    });
+  });
+
+  // Select all & Deselect all
+  document.getElementById('selectAllBtn')?.addEventListener('click', () => {
+    Object.values(nodePaths).forEach(path => path && path.setAttribute('opacity', '1'));
+    channelToggles.forEach(btn => btn.classList.remove('opacity-40'));
+  });
+
+  document.getElementById('deselectAllBtn')?.addEventListener('click', () => {
+    Object.values(nodePaths).forEach(path => path && path.setAttribute('opacity', '0.1'));
+    channelToggles.forEach(btn => btn.classList.add('opacity-40'));
+  });
+
+  // Filter chips interaction
+  const filterChips = document.querySelectorAll('#matrixFilterBar .filter-chip');
+  const nodeCards = document.querySelectorAll('#nodeCardGrid .node-card');
+
+  filterChips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      filterChips.forEach(c => {
+        c.className = 'filter-chip px-2.5 py-1 rounded font-label-mono text-label-mono bg-surface-container-low text-on-surface-variant hover:text-on-surface';
+      });
+      chip.className = 'filter-chip px-2.5 py-1 rounded font-label-mono text-label-mono bg-primary text-on-primary font-semibold';
+
+      const filter = chip.getAttribute('data-filter');
+      nodeCards.forEach(card => {
+        const zone = card.getAttribute('data-zone');
+        const voltage = parseFloat(card.getAttribute('data-voltage') || '4.0');
+
+        if (filter === 'all') {
+          card.classList.remove('hidden');
+        } else if (filter === 'window') {
+          if (zone === 'window') card.classList.remove('hidden');
+          else card.classList.add('hidden');
+        } else if (filter === 'labs') {
+          if (zone === 'labs') card.classList.remove('hidden');
+          else card.classList.add('hidden');
+        } else if (filter === 'battery') {
+          if (voltage < 3.65) card.classList.remove('hidden');
+          else card.classList.add('hidden');
+        }
+      });
+    });
+  });
+
+  // CSV Export Quick Feedback
+  document.getElementById('exportCsvBtn')?.addEventListener('click', function() {
+    const originalText = this.innerHTML;
+    this.innerHTML = '<span class="material-symbols-outlined text-[14px]">check</span> EXPORTED (10-CH)';
+    this.classList.add('bg-tertiary-fixed/40', 'text-tertiary');
+    setTimeout(() => {
+      this.innerHTML = originalText;
+      this.classList.remove('bg-tertiary-fixed/40', 'text-tertiary');
+    }, 2000);
+  });
+
+  function inspectNode(nodeId) {
+    alert("Inspecting low-level telemetry frame stream for " + nodeId + " (Buffer sync: 1024 frames locked).");
+  }
+</script></main></div>
+
+</body></html>
