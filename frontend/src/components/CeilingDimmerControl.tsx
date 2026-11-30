@@ -8,7 +8,7 @@ interface CeilingDimmerControlProps {
   onCommandSuccess?: () => void;
 }
 
-const MAX_DIMMER_POWER = 75;
+const MAX_DIMMER_POWER = 100;
 
 const INTERVAL_OPTIONS = [
   { id: '1min', label: 'Per 1 Menit', desc: 'Ambil 1 data setiap menit' },
@@ -34,7 +34,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
     command?: string;
   } | null>(null);
 
-  // Maksimal masukan daya lampu dibatasi hingga 75% (0% - 75%)
+  // Masukan daya lampu mendukung rentang penuh 0% - 100%
   const handlePowerChange = (val: number) => {
     const parsed = Number.isNaN(val) ? 0 : Math.round(val);
     setPower(Math.max(0, Math.min(MAX_DIMMER_POWER, parsed)));
@@ -405,6 +405,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
               <span>0% (Mati)</span>
               <span>25%</span>
               <span>50%</span>
+              <span>75%</span>
               <span>{MAX_DIMMER_POWER}% (Maksimal)</span>
             </div>
           </div>
@@ -417,7 +418,8 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
               { label: '20% (Min Auto)', val: 20 },
               { label: '40%', val: 40 },
               { label: '60%', val: 60 },
-              { label: '75% (MAX)', val: 75 },
+              { label: '80%', val: 80 },
+              { label: '100% (MAX)', val: 100 },
             ].map((p) => (
               <button
                 key={p.val}
@@ -433,7 +435,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
               </button>
             ))}
             <div className="w-full text-[10px] text-teal-700 font-mono mt-1">
-              * Maksimal masukan daya lampu dibatasi hingga {MAX_DIMMER_POWER}% (rentang input 0% - {MAX_DIMMER_POWER}%).
+              * Rentang masukan daya lampu diatur penuh dari 0% hingga {MAX_DIMMER_POWER}%.
             </div>
           </div>
         </div>

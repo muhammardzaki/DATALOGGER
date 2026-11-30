@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { sendDimmerCommand, toggleNodeEnabled } from '../services/api';
 
-const MAX_DIMMER_POWER = 75;
+const MAX_DIMMER_POWER = 100;
 
 interface SensorMatrixProps {
   latestPoint?: TelemetryPoint;
@@ -626,6 +626,7 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                       <span>0% (OFF)</span>
                       <span>25%</span>
                       <span>50%</span>
+                      <span>75%</span>
                       <span>{MAX_DIMMER_POWER}% (MAX)</span>
                     </div>
                   </div>
@@ -637,7 +638,8 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                       { label: '20%', val: 20 },
                       { label: '40%', val: 40 },
                       { label: '60%', val: 60 },
-                      { label: '75% (MAX)', val: 75 },
+                      { label: '80%', val: 80 },
+                      { label: '100% (MAX)', val: 100 },
                     ].map((p) => (
                       <button
                         key={p.val}

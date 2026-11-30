@@ -149,7 +149,7 @@ export const SerialMonitorModal: React.FC<SerialMonitorModalProps> = ({ isOpen, 
               { label: 'SET_INT,1 (1m)', val: 'SET_INT,1' },
               { label: 'SET_INT,10 (10m)', val: 'SET_INT,10' },
               { label: 'SET_INT,60 (60m)', val: 'SET_INT,60' },
-              { label: 'CMD,11,1,75', val: 'CMD,11,1,75' },
+              { label: 'CMD,11,1,100', val: 'CMD,11,1,100' },
               { label: 'CMD,11,0,0', val: 'CMD,11,0,0' },
             ].map((cmd) => (
               <button

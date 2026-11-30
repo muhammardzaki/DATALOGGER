@@ -1664,7 +1664,7 @@ def control_dimmer():
     Format: CMD,<target_id>,<mode>,<manualPower>
     target_id: 11, 12, or 0 (both dimmers)
     mode: 0 = AUTO (Sensor VEML7700), 1 = MANUAL (Web Control)
-    power: 0 - 75% (capped at 75%)
+    power: 0 - 100%
     """
     req_data = request.get_json(force=True, silent=True) or {}
     
@@ -1691,13 +1691,13 @@ def control_dimmer():
     else:
         mode = 1 if int(raw_mode) == 1 else 0
 
-    # 3. Parse power (0 - 75% max input)
-    raw_power = req_data.get("power", 75)
+    # 3. Parse power (0 - 100%)
+    raw_power = req_data.get("power", 100)
     try:
         power = int(round(float(raw_power)))
     except Exception:
-        power = 75
-    power = max(0, min(75, power))
+        power = 100
+    power = max(0, min(100, power))
 
     # 4. Build command string: CMD,<target_id>,<mode>,<manualPower>
     cmd = f"CMD,{target_id},{mode},{power}"
