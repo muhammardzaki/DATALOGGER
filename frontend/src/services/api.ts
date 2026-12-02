@@ -407,6 +407,34 @@ export async function setLoggerInterval(
   }
 }
 
+export interface ExportDateInfo {
+  date: string;
+  count: number;
+  is_today: boolean;
+  archived_excel: boolean;
+}
+
+export async function fetchExportDates(): Promise<{
+  today: string;
+  dates: ExportDateInfo[];
+}> {
+  const now = new Date(Date.now() + 8 * 3600 * 1000);
+  const fallbackToday = now.toISOString().slice(0, 10);
+  try {
+    const res = await fetch(`/api/export-dates?_t=${Date.now()}`, {
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+    return await res.json();
+  } catch {
+    return {
+      today: fallbackToday,
+      dates: [],
+    };
+  }
+}
+
 export async function pollNodes(
   targetId: number = 0
 ): Promise<{ success: boolean; message?: string; command?: string; target_id?: number; error?: string }> {

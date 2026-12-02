@@ -37,6 +37,7 @@ def get_wita_now():
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "data"))
 LOGS_DIR = os.path.join(DATA_DIR, "logs")
+EXPORTS_DIR = os.path.join(DATA_DIR, "exports")
 DB_PATH = os.path.join(DATA_DIR, "telemetry.db")
 
 app = Flask(__name__, static_folder="../frontend/dist", static_url_path="")
@@ -344,6 +345,7 @@ def init_db():
     """Initializes persistent SQLite database tables and log folders with schema migration."""
     os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(LOGS_DIR, exist_ok=True)
+    os.makedirs(EXPORTS_DIR, exist_ok=True)
     try:
         with DB_LOCK:
             with sqlite3.connect(DB_PATH, timeout=10) as conn:
@@ -379,6 +381,7 @@ def init_db():
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_date ON telemetry_records(date)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_node ON telemetry_records(node_id)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_nodenum ON telemetry_records(node_num)")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_date_nodenum ON telemetry_records(date, node_num)")
 
                 # Backfill any existing rows with NULL server_time or node_num
                 cursor.execute("SELECT id, timestamp, node_id FROM telemetry_records WHERE server_time IS NULL OR node_num IS NULL")
@@ -1526,6 +1529,99 @@ def build_excel_sheet(ws, records, title="Node 1"):
     for col_letter, width in col_widths.items():
         ws.column_dimensions[col_letter].width = width
 
+def sanitize_export_token(value: str, fallback: str = "all") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]", "", str(value or ""))
+    return cleaned or fallback
+
+def get_archive_excel_path(date_str: str, node: str = "all", hour_filter: str = "8to17") -> str:
+    safe_date = sanitize_export_token(date_str, "unknown")
+    safe_node = sanitize_export_token(node, "all")
+    safe_hour = sanitize_export_token(hour_filter, "8to17")
+    return os.path.join(EXPORTS_DIR, f"telemetry_{safe_date}_node_{safe_node}_{safe_hour}.xlsx")
+
+def generate_excel_workbook_bytes(node: str = "all", hour_filter: str = "8to17", date_filter: str = "today") -> bytes:
+    """Builds an Excel (.xlsx) workbook in memory using a single SQLite query."""
+    if not openpyxl:
+        raise RuntimeError("openpyxl not installed on host")
+
+    wb = openpyxl.Workbook()
+    default_ws = wb.active
+
+    if node == "all":
+        all_records, _ = query_export_records(node="all", hour_filter=hour_filter, date_filter=date_filter)
+        build_excel_sheet(default_ws, all_records, title="Semua Node")
+
+        # Group by node_num in memory so we do not re-query SQLite 16 times
+        grouped = {}
+        for r in all_records:
+            grouped.setdefault(r[2], []).append(r)
+
+        for n_id in sorted(grouped.keys()):
+            n_records = [
+                [idx + 1, r[1], r[2], r[3], r[4], r[5]]
+                for idx, r in enumerate(grouped[n_id])
+            ]
+            if n_records:
+                ws_node = wb.create_sheet(title=f"Node {n_id}")
+                build_excel_sheet(ws_node, n_records, title=f"Node {n_id}")
+    else:
+        n_records, _ = query_export_records(node=str(node), hour_filter=hour_filter, date_filter=date_filter)
+        build_excel_sheet(default_ws, n_records, title=f"Node {node}")
+
+    output = io.BytesIO()
+    wb.save(output)
+    return output.getvalue()
+
+ARCHIVE_LOCK = threading.Lock()
+
+def archive_previous_days_excel():
+    """
+    Automatically saves separate daily Excel (.xlsx) files in data/exports/
+    for all recorded dates before today (WITA), so previous days are stored
+    separately on disk without slowing down today's web preview.
+    """
+    if not openpyxl or not os.path.exists(DB_PATH):
+        return
+    os.makedirs(EXPORTS_DIR, exist_ok=True)
+    today_str = get_wita_now().strftime("%Y-%m-%d")
+
+    try:
+        with DB_LOCK:
+            with sqlite3.connect(DB_PATH, timeout=10) as conn:
+                rows = conn.execute(
+                    "SELECT DISTINCT date FROM telemetry_records WHERE date < ? ORDER BY date DESC",
+                    (today_str,)
+                ).fetchall()
+        past_dates = [r[0] for r in rows if r and r[0] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(r[0]))]
+    except Exception as e:
+        print(f"[EXCEL ARCHIVE QUERY ERROR] {e}", flush=True)
+        return
+
+    with ARCHIVE_LOCK:
+        for d_str in past_dates:
+            target_path = get_archive_excel_path(d_str, node="all", hour_filter="8to17")
+            if os.path.exists(target_path):
+                continue
+            try:
+                xlsx_bytes = generate_excel_workbook_bytes(node="all", hour_filter="8to17", date_filter=d_str)
+                tmp_path = f"{target_path}.tmp"
+                with open(tmp_path, "wb") as f:
+                    f.write(xlsx_bytes)
+                os.replace(tmp_path, target_path)
+                print(f"[EXCEL ARCHIVE] Saved daily archive {os.path.basename(target_path)}", flush=True)
+            except Exception as e:
+                print(f"[EXCEL ARCHIVE WRITE ERROR] {d_str}: {e}", flush=True)
+
+def daily_excel_archiver_worker():
+    """Background daemon that archives completed days into separate .xlsx files."""
+    time.sleep(5)
+    while True:
+        archive_previous_days_excel()
+        time.sleep(900)  # Re-check every 15 minutes (catches midnight WITA rollover cleanly)
+
+archiver_thread = threading.Thread(target=daily_excel_archiver_worker, daemon=True)
+archiver_thread.start()
+
 # --- Endpoints ---
 
 @app.route("/api/lux-data", methods=["GET"])
@@ -2127,12 +2223,41 @@ def enable_all_nodes():
         "message": "All 16 nodes enabled"
     })
 
+@app.route("/api/export-dates", methods=["GET"])
+def get_export_dates():
+    """Returns distinct recorded dates (WITA) with row counts and daily Excel archive availability."""
+    today_str = get_wita_now().strftime("%Y-%m-%d")
+    dates_list = []
+    try:
+        with DB_LOCK:
+            with sqlite3.connect(DB_PATH, timeout=10) as conn:
+                rows = conn.execute(
+                    "SELECT date, COUNT(*) FROM telemetry_records GROUP BY date ORDER BY date DESC"
+                ).fetchall()
+        for d_str, cnt in rows:
+            if not d_str:
+                continue
+            archive_path = get_archive_excel_path(d_str, node="all", hour_filter="8to17")
+            dates_list.append({
+                "date": d_str,
+                "count": int(cnt),
+                "is_today": d_str == today_str,
+                "archived_excel": os.path.exists(archive_path)
+            })
+    except Exception as e:
+        print(f"[EXPORT DATES ERROR] {e}", flush=True)
+
+    return jsonify({
+        "today": today_str,
+        "dates": dates_list
+    })
+
 @app.route("/api/export-preview", methods=["GET"])
 def export_preview():
-    """Returns JSON records formatted for the frontend spreadsheet preview table."""
+    """Returns JSON records formatted for the frontend spreadsheet preview table (defaults to today only)."""
     node = request.args.get("node", "all")
     hour_filter = request.args.get("hour_filter", "8to17")
-    date_filter = request.args.get("date", "all")
+    date_filter = request.args.get("date", "today")
     
     records, summary = query_export_records(node=node, hour_filter=hour_filter, date_filter=date_filter)
     
@@ -2143,6 +2268,7 @@ def export_preview():
         "node_filter": node,
         "hour_filter": hour_filter,
         "date_filter": date_filter,
+        "today_date": get_wita_now().strftime("%Y-%m-%d"),
         "total_records": len(records),
         "headers": ["No", "Waktu Terima Server", "Node", "Jam Sensor", "Intensitas Cahaya (lx)", col6_label],
         "rows": records,
@@ -2158,7 +2284,7 @@ def export_csv():
     """
     node = request.args.get("node", "all")
     hour_filter = request.args.get("hour_filter", "8to17")
-    date_filter = request.args.get("date", "all")
+    date_filter = request.args.get("date", "today")
     
     records, summary = query_export_records(node=node, hour_filter=hour_filter, date_filter=date_filter)
     
@@ -2184,7 +2310,9 @@ def export_csv():
         
     csv_content = output.getvalue()
     wita_now = get_wita_now()
-    filename = f"telemetry_node_{node}_{wita_now.strftime('%Y%m%d_%H%M%S')}.csv"
+    today_str = wita_now.strftime("%Y-%m-%d")
+    resolved_date = today_str if date_filter == "today" else sanitize_export_token(date_filter, today_str)
+    filename = f"telemetry_{resolved_date}_node_{sanitize_export_token(node, 'all')}.csv"
     
     return Response(
         csv_content,
@@ -2198,43 +2326,53 @@ def export_csv():
 @app.route("/api/export-excel", methods=["GET"])
 def export_excel():
     """
-    Generates Microsoft Excel (.xlsx) file matching the user's table layout with:
-    - Calibri styling, borders, and center/right alignment
-    - #D9E1F2 light blue footer rows for Rata-rata, Maksimum, Minimum
-    - Formula averages (=AVERAGE, =MAX, =MIN)
-    - If node=all, includes 'Semua Node' master sheet + individual Node tabs.
+    Generates or serves cached Microsoft Excel (.xlsx) file for a single date or today.
+    Past dates (< today) are archived automatically as separate .xlsx files in data/exports/.
     """
     if not openpyxl:
         return jsonify({"error": "openpyxl not installed on host"}), 500
 
     node = request.args.get("node", "all")
     hour_filter = request.args.get("hour_filter", "8to17")
-    date_filter = request.args.get("date", "all")
-    
-    wb = openpyxl.Workbook()
-    default_ws = wb.active
-    
-    if node == "all":
-        all_records, _ = query_export_records(node="all", hour_filter=hour_filter, date_filter=date_filter)
-        build_excel_sheet(default_ws, all_records, title="Semua Node")
-        
-        # Add individual tabs for each distinct node present
-        distinct_nodes = sorted(list(set(r[2] for r in all_records)))
-        for n_id in distinct_nodes:
-            n_records, _ = query_export_records(node=str(n_id), hour_filter=hour_filter, date_filter=date_filter)
-            if n_records:
-                ws_node = wb.create_sheet(title=f"Node {n_id}")
-                build_excel_sheet(ws_node, n_records, title=f"Node {n_id}")
-    else:
-        n_records, _ = query_export_records(node=str(node), hour_filter=hour_filter, date_filter=date_filter)
-        build_excel_sheet(default_ws, n_records, title=f"Node {node}")
-        
-    output = io.BytesIO()
-    wb.save(output)
-    output.seek(0)
-    
+    date_filter = request.args.get("date", "today")
+
     wita_now = get_wita_now()
-    filename = f"telemetry_node_{node}_{wita_now.strftime('%Y%m%d_%H%M%S')}.xlsx"
+    today_str = wita_now.strftime("%Y-%m-%d")
+    resolved_date = today_str if date_filter == "today" else str(date_filter)
+    safe_node = sanitize_export_token(node, "all")
+    filename = f"telemetry_{sanitize_export_token(resolved_date, today_str)}_node_{safe_node}.xlsx"
+
+    # Serve or save separate archived .xlsx file for past completed dates
+    is_past_specific_date = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", resolved_date)) and resolved_date < today_str
+    if is_past_specific_date:
+        os.makedirs(EXPORTS_DIR, exist_ok=True)
+        archive_path = get_archive_excel_path(resolved_date, node=node, hour_filter=hour_filter)
+        if not os.path.exists(archive_path):
+            with ARCHIVE_LOCK:
+                if not os.path.exists(archive_path):
+                    xlsx_bytes = generate_excel_workbook_bytes(node=node, hour_filter=hour_filter, date_filter=resolved_date)
+                    tmp_path = f"{archive_path}.tmp"
+                    with open(tmp_path, "wb") as f:
+                        f.write(xlsx_bytes)
+                    os.replace(tmp_path, archive_path)
+        try:
+            return send_file(
+                archive_path,
+                mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                as_attachment=True,
+                download_name=filename
+            )
+        except TypeError:
+            return send_file(
+                archive_path,
+                mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                as_attachment=True,
+                attachment_filename=filename
+            )
+
+    xlsx_bytes = generate_excel_workbook_bytes(node=node, hour_filter=hour_filter, date_filter=date_filter)
+    output = io.BytesIO(xlsx_bytes)
+    output.seek(0)
     
     try:
         return send_file(

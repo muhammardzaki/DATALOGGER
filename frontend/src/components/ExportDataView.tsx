@@ -1,6 +1,18 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import type { TelemetryPoint } from '../types/telemetry';
-import { FileSpreadsheet, FileText, Check, Clock, Calendar, RefreshCw } from 'lucide-react';
+import {
+  FileSpreadsheet,
+  FileText,
+  Check,
+  Clock,
+  Calendar as CalendarIcon,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Archive,
+} from 'lucide-react';
+import { fetchExportDates, type ExportDateInfo } from '../services/api';
 
 interface ExportDataViewProps {
   data?: TelemetryPoint[];
@@ -15,156 +27,264 @@ interface SummaryStats {
   min_volt: number;
 }
 
-// Default baseline data matching user's reference table
-const DEFAULT_ROWS: (string | number)[][] = [
-  [1, "2026-10-06 17:00:01", 1, "16:59", 31.80, 3.88],
-  [2, "2026-10-06 17:00:08", 1, "17:00", 32.26, 3.88],
-  [3, "2026-10-06 17:59:43", 1, "17:59", 0.00, 3.87],
-  [4, "2026-10-06 18:00:07", 1, "18:00", 0.00, 3.87],
-  [5, "2026-10-06 18:59:24", 1, "18:59", 0.00, 3.87],
-  [6, "2026-10-06 19:00:08", 1, "19:00", 0.00, 3.87],
-  [7, "2026-10-06 19:59:22", 1, "19:59", 0.00, 3.85],
-  [8, "2026-10-06 20:00:07", 1, "19:59", 0.00, 3.85],
-  [9, "2026-10-06 20:59:15", 1, "20:59", 0.00, 3.84],
-  [10, "2026-10-06 21:00:02", 1, "21:00", 0.00, 3.84],
-  [11, "2026-10-06 21:59:16", 1, "21:59", 0.00, 3.83],
-  [12, "2026-10-06 22:00:02", 1, "22:00", 0.00, 3.83],
-  [13, "2026-10-06 22:59:14", 1, "22:59", 0.00, 3.82],
-  [14, "2026-10-06 23:00:02", 1, "23:00", 0.00, 3.82],
-  [15, "2026-10-06 23:59:14", 1, "23:59", 0.00, 3.81],
-  [16, "2026-10-07 00:00:01", 1, "23:59", 0.00, 3.81],
-  [17, "2026-10-07 00:59:14", 1, "00:59", 0.00, 3.81],
-  [18, "2026-10-07 01:00:01", 1, "00:59", 0.00, 3.81],
-  [19, "2026-10-07 01:59:16", 1, "01:59", 0.00, 3.81],
-  [20, "2026-10-07 02:00:01", 1, "01:59", 0.00, 3.81],
-  [21, "2026-10-07 02:59:14", 1, "02:59", 0.00, 3.80],
-  [22, "2026-10-07 03:00:01", 1, "02:59", 0.00, 3.80],
-  [23, "2026-10-07 03:59:16", 1, "03:59", 0.00, 3.80],
-  [24, "2026-10-07 04:00:01", 1, "03:59", 0.00, 3.80],
-  [25, "2026-10-07 04:59:17", 1, "04:59", 0.00, 3.79],
-  [26, "2026-10-07 05:00:01", 1, "04:59", 0.00, 3.79],
-  [27, "2026-10-07 05:59:19", 1, "05:59", 13.36, 3.79],
-  [28, "2026-10-07 06:00:01", 1, "06:00", 13.82, 3.79],
-  [29, "2026-10-07 06:59:14", 1, "06:59", 60.36, 3.78],
-  [30, "2026-10-07 07:00:02", 1, "07:00", 61.29, 3.78],
-  [31, "2026-10-07 07:59:13", 1, "07:59", 97.69, 3.78],
-  [32, "2026-10-07 08:00:01", 1, "07:59", 97.69, 3.78],
-  [33, "2026-10-07 08:59:13", 1, "08:59", 109.21, 3.78],
-  [34, "2026-10-07 09:00:03", 1, "08:59", 109.21, 3.78]
-];
-
-const DEFAULT_SUMMARY: SummaryStats = {
-  avg_lux: 18.43,
-  avg_volt: 3.82,
-  max_lux: 109.21,
-  max_volt: 3.88,
-  min_lux: 0.00,
-  min_volt: 3.78
+const EMPTY_SUMMARY: SummaryStats = {
+  avg_lux: 0,
+  avg_volt: 0,
+  max_lux: 0,
+  max_volt: 0,
+  min_lux: 0,
+  min_volt: 0,
 };
 
+const PAGE_SIZE = 100;
+const MONTH_NAMES_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+const WEEKDAY_HEADERS_ID = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+function getWitaDateStr(offsetDays = 0, baseDateStr?: string): string {
+  const baseMs = baseDateStr
+    ? Date.parse(`${baseDateStr}T00:00:00Z`)
+    : Date.now() + 8 * 3600 * 1000;
+  const target = new Date(baseMs + offsetDays * 86400 * 1000);
+  return target.toISOString().slice(0, 10);
+}
+
+function formatDateIndonesian(dateStr: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const dt = new Date(`${dateStr}T00:00:00Z`);
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+function formatCompactCount(count: number): string {
+  if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
+  return String(count);
+}
+
 export const ExportDataView: React.FC<ExportDataViewProps> = () => {
+  const initialToday = useMemo(() => getWitaDateStr(0), []);
+  const initialYesterday = useMemo(() => getWitaDateStr(-1, initialToday), [initialToday]);
+
   const [selectedNode, setSelectedNode] = useState<string>('all');
   const [hourFilter, setHourFilter] = useState<'8to17' | 'all'>('8to17');
-  const [dateFilter, setDateFilter] = useState<'all' | 'today'>('all');
-  const [downloadingExcel, setDownloadingExcel] = useState(false);
-  const [downloadingCsv, setDownloadingCsv] = useState(false);
-  const [rows, setRows] = useState<(string | number)[][]>(DEFAULT_ROWS);
-  const [summary, setSummary] = useState<SummaryStats>(DEFAULT_SUMMARY);
-  const [isLoading, setIsLoading] = useState(false);
 
-  // Fetch live table preview from backend
-  const fetchPreview = useCallback(async () => {
+  // Today-only spreadsheet preview states
+  const [todayStr, setTodayStr] = useState<string>(initialToday);
+  const [rows, setRows] = useState<(string | number)[][]>([]);
+  const [summary, setSummary] = useState<SummaryStats>(EMPTY_SUMMARY);
+  const [isLoading, setIsLoading] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Download states
+  const [downloadingTodayExcel, setDownloadingTodayExcel] = useState(false);
+  const [downloadingTodayCsv, setDownloadingTodayCsv] = useState(false);
+  const [downloadingArchiveExcel, setDownloadingArchiveExcel] = useState(false);
+  const [downloadingArchiveCsv, setDownloadingArchiveCsv] = useState(false);
+
+  // Calendar archive states (previous days)
+  const [datesInfo, setDatesInfo] = useState<ExportDateInfo[]>([]);
+  const [datesLoaded, setDatesLoaded] = useState(false);
+  const [selectedArchiveDate, setSelectedArchiveDate] = useState<string>(initialYesterday);
+  const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>(() => {
+    const [y, m] = initialYesterday.split('-').map(Number);
+    return { year: y, month: m - 1 };
+  });
+
+  const yesterdayStr = useMemo(() => getWitaDateStr(-1, todayStr), [todayStr]);
+
+  const dateInfoMap = useMemo(() => {
+    const map: Record<string, ExportDateInfo> = {};
+    for (const item of datesInfo) {
+      map[item.date] = item;
+    }
+    return map;
+  }, [datesInfo]);
+
+  // Fetch available dates for calendar archive
+  const loadArchiveDates = useCallback(async () => {
+    const res = await fetchExportDates();
+    if (res.today) {
+      setTodayStr(res.today);
+    }
+    setDatesInfo(res.dates || []);
+    setDatesLoaded(true);
+
+    if (res.dates && res.dates.length > 0) {
+      const yest = getWitaDateStr(-1, res.today);
+      const pastWithData = res.dates.filter((d) => d.date < res.today);
+      const hasYesterday = pastWithData.some((d) => d.date === yest);
+      const defaultDate = hasYesterday ? yest : (pastWithData[0]?.date || yest);
+      setSelectedArchiveDate((prev) => {
+        if (prev && prev < res.today && res.dates.some((d) => d.date === prev)) {
+          return prev;
+        }
+        return defaultDate;
+      });
+      const [y, m] = defaultDate.split('-').map(Number);
+      if (y && m) {
+        setCalendarMonth({ year: y, month: m - 1 });
+      }
+    }
+  }, []);
+
+  // Fetch live table preview strictly for TODAY only
+  const fetchTodayPreview = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/export-preview?node=${selectedNode}&hour_filter=${hourFilter}&date=${dateFilter}`);
+      const res = await fetch(
+        `/api/export-preview?node=${encodeURIComponent(selectedNode)}&hour_filter=${encodeURIComponent(hourFilter)}&date=today&_t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
       if (res.ok) {
         const json = await res.json();
-        if (json.rows && json.rows.length > 0) {
-          setRows(json.rows);
-          setSummary(json.summary || DEFAULT_SUMMARY);
-        } else {
-          // If no rows found for today/filters, filter default rows
-          let filtered = [...DEFAULT_ROWS];
-          if (selectedNode !== 'all') {
-            const nNum = parseInt(selectedNode, 10);
-            filtered = filtered.filter((r) => r[2] === nNum);
-          }
-          if (hourFilter === '8to17') {
-            filtered = filtered.filter((r) => {
-              const h = parseInt(String(r[1]).substring(11, 13), 10);
-              return h >= 8 && h <= 17;
-            });
-          }
-          const recalculated: (string | number)[][] = filtered.map((r, i) => [
-            i + 1,
-            r[1],
-            r[2],
-            r[3],
-            r[4],
-            r[5]
-          ]);
-          setRows(recalculated);
-
-          const luxs = recalculated.map((r) => Number(r[4]));
-          const volts = recalculated.map((r) => Number(r[5])).filter((v) => v > 0);
-          setSummary({
-            avg_lux: luxs.length ? parseFloat((luxs.reduce((a, b) => a + b, 0) / luxs.length).toFixed(2)) : 0,
-            avg_volt: volts.length ? parseFloat((volts.reduce((a, b) => a + b, 0) / volts.length).toFixed(2)) : 0,
-            max_lux: luxs.length ? parseFloat(Math.max(...luxs).toFixed(2)) : 0,
-            max_volt: volts.length ? parseFloat(Math.max(...volts).toFixed(2)) : 0,
-            min_lux: luxs.length ? parseFloat(Math.min(...luxs).toFixed(2)) : 0,
-            min_volt: volts.length ? parseFloat(Math.min(...volts).toFixed(2)) : 0
-          });
+        if (json.today_date) {
+          setTodayStr(json.today_date);
         }
+        setRows(Array.isArray(json.rows) ? json.rows : []);
+        setSummary(json.summary || EMPTY_SUMMARY);
+        setCurrentPage(1);
       }
     } catch (err) {
-      console.warn('Failed to fetch preview from API, displaying local records:', err);
+      console.warn('Failed to fetch today preview from API:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [selectedNode, hourFilter, dateFilter]);
+  }, [selectedNode, hourFilter]);
 
   useEffect(() => {
-    fetchPreview();
-  }, [fetchPreview]);
+    loadArchiveDates();
+  }, [loadArchiveDates]);
 
-  const handleDownloadExcel = () => {
-    setDownloadingExcel(true);
-    const url = `/api/export-excel?node=${selectedNode}&hour_filter=${hourFilter}&date=${dateFilter}`;
-    window.location.href = url;
-    setTimeout(() => setDownloadingExcel(false), 2500);
+  useEffect(() => {
+    fetchTodayPreview();
+  }, [fetchTodayPreview]);
+
+  const handleDownloadTodayExcel = () => {
+    setDownloadingTodayExcel(true);
+    window.location.href = `/api/export-excel?node=${encodeURIComponent(selectedNode)}&hour_filter=${encodeURIComponent(hourFilter)}&date=today`;
+    setTimeout(() => setDownloadingTodayExcel(false), 2500);
   };
 
-  const handleDownloadCsv = () => {
-    setDownloadingCsv(true);
-    const url = `/api/export?node=${selectedNode}&hour_filter=${hourFilter}&date=${dateFilter}`;
-    window.location.href = url;
-    setTimeout(() => setDownloadingCsv(false), 2500);
+  const handleDownloadTodayCsv = () => {
+    setDownloadingTodayCsv(true);
+    window.location.href = `/api/export?node=${encodeURIComponent(selectedNode)}&hour_filter=${encodeURIComponent(hourFilter)}&date=today`;
+    setTimeout(() => setDownloadingTodayCsv(false), 2500);
   };
+
+  const handleDownloadArchiveExcel = () => {
+    if (!selectedArchiveDate) return;
+    setDownloadingArchiveExcel(true);
+    window.location.href = `/api/export-excel?node=${encodeURIComponent(selectedNode)}&hour_filter=${encodeURIComponent(hourFilter)}&date=${encodeURIComponent(selectedArchiveDate)}`;
+    setTimeout(() => setDownloadingArchiveExcel(false), 2500);
+  };
+
+  const handleDownloadArchiveCsv = () => {
+    if (!selectedArchiveDate) return;
+    setDownloadingArchiveCsv(true);
+    window.location.href = `/api/export?node=${encodeURIComponent(selectedNode)}&hour_filter=${encodeURIComponent(hourFilter)}&date=${encodeURIComponent(selectedArchiveDate)}`;
+    setTimeout(() => setDownloadingArchiveCsv(false), 2500);
+  };
+
+  const handleSelectArchiveDate = (dateStr: string) => {
+    if (dateStr >= todayStr) return;
+    setSelectedArchiveDate(dateStr);
+    const [y, m] = dateStr.split('-').map(Number);
+    if (y && m) {
+      setCalendarMonth({ year: y, month: m - 1 });
+    }
+  };
+
+  const shiftCalendarMonth = (delta: number) => {
+    setCalendarMonth((prev) => {
+      const next = new Date(Date.UTC(prev.year, prev.month + delta, 1));
+      return { year: next.getUTCFullYear(), month: next.getUTCMonth() };
+    });
+  };
+
+  // Build calendar cells for current month (Monday-first grid)
+  const calendarCells = useMemo(() => {
+    const firstDay = new Date(Date.UTC(calendarMonth.year, calendarMonth.month, 1));
+    const daysInMonth = new Date(Date.UTC(calendarMonth.year, calendarMonth.month + 1, 0)).getUTCDate();
+    // Convert JS Sunday=0..Saturday=6 into Monday=0..Sunday=6
+    const startOffset = (firstDay.getUTCDay() + 6) % 7;
+
+    const cells: Array<{
+      dateStr: string | null;
+      dayNum: number | null;
+    }> = [];
+
+    for (let i = 0; i < startOffset; i++) {
+      cells.push({ dateStr: null, dayNum: null });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const mStr = String(calendarMonth.month + 1).padStart(2, '0');
+      const dStr = String(d).padStart(2, '0');
+      cells.push({
+        dateStr: `${calendarMonth.year}-${mStr}-${dStr}`,
+        dayNum: d,
+      });
+    }
+    return cells;
+  }, [calendarMonth]);
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startRowIdx = (safePage - 1) * PAGE_SIZE;
+  const visibleRows = useMemo(
+    () => rows.slice(startRowIdx, startRowIdx + PAGE_SIZE),
+    [rows, startRowIdx]
+  );
+
+  const selectedArchiveInfo = dateInfoMap[selectedArchiveDate];
+  const pastDatesCount = useMemo(
+    () => datesInfo.filter((d) => d.date < todayStr).length,
+    [datesInfo, todayStr]
+  );
 
   return (
     <div className="space-y-6 font-sans">
-      {/* 1. Header & Primary Export Actions */}
+      {/* 1. Header & Today's Export Actions */}
       <div className="bg-white p-5 rounded-lg shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
             <h2 className="text-xl font-bold text-slate-800 tracking-tight">
-              Data Exporter & Telemetry Logs (WITA)
+              Data Exporter &amp; Telemetry Logs (WITA)
             </h2>
+            <span className="font-mono text-[11px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded font-bold">
+              Hari Ini: {todayStr}
+            </span>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Rekap log transmisi data sensor intensitas cahaya (lx) dan tegangan baterai (V) ESP32.
+            Pratinjau tabel di web hanya menampilkan data <strong>hari ini</strong> agar cepat. Data hari-hari sebelumnya tersimpan terpisah per file Excel di kalender arsip.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Excel Export Button */}
+          {/* Today Excel Export Button */}
           <button
-            onClick={handleDownloadExcel}
+            type="button"
+            onClick={handleDownloadTodayExcel}
             className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white px-4 py-2.5 rounded-md font-semibold text-xs tracking-wide transition-all shadow-sm flex items-center gap-2 border border-emerald-700"
           >
-            {downloadingExcel ? (
+            {downloadingTodayExcel ? (
               <>
                 <Check className="w-4 h-4 text-emerald-200 animate-bounce" />
                 <span>MENGUNDUH EXCEL...</span>
@@ -172,17 +292,18 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
             ) : (
               <>
                 <FileSpreadsheet className="w-4 h-4 text-emerald-100" />
-                <span>EXPORT EXCEL (.XLSX)</span>
+                <span>EXPORT EXCEL HARI INI (.XLSX)</span>
               </>
             )}
           </button>
 
-          {/* CSV Export Button */}
+          {/* Today CSV Export Button */}
           <button
-            onClick={handleDownloadCsv}
+            type="button"
+            onClick={handleDownloadTodayCsv}
             className="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-4 py-2.5 rounded-md font-semibold text-xs tracking-wide transition-all shadow-sm flex items-center gap-2 border border-blue-700"
           >
-            {downloadingCsv ? (
+            {downloadingTodayCsv ? (
               <>
                 <Check className="w-4 h-4 text-blue-200 animate-bounce" />
                 <span>MENGUNDUH CSV...</span>
@@ -190,24 +311,28 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
             ) : (
               <>
                 <FileText className="w-4 h-4 text-blue-100" />
-                <span>EXPORT CSV (.CSV)</span>
+                <span>EXPORT CSV HARI INI (.CSV)</span>
               </>
             )}
           </button>
         </div>
       </div>
 
-      {/* 2. Filters & Options Bar */}
+      {/* 2. Filters Bar */}
       <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
         {/* Node Selection */}
         <div>
-          <label className="block text-slate-500 font-bold mb-1.5 uppercase tracking-wider text-[11px]">
+          <label
+            htmlFor="export-node-select"
+            className="block text-slate-500 font-bold mb-1.5 uppercase tracking-wider text-[11px]"
+          >
             1. Transducer Node
           </label>
           <select
+            id="export-node-select"
             value={selectedNode}
             onChange={(e) => setSelectedNode(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-300 rounded px-3 py-2 text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full bg-slate-50 border border-slate-300 rounded px-3 py-2 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="all">Semua Node (All 16 Nodes)</option>
             {Array.from({ length: 16 }, (_, i) => i + 1).map((num) => (
@@ -220,12 +345,13 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
 
         {/* Hour Filter */}
         <div>
-          <label className="block text-slate-500 font-bold mb-1.5 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+          <span className="block text-slate-500 font-bold mb-1.5 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-blue-600" />
             2. Filter Jam Operasional
-          </label>
+          </span>
           <div className="grid grid-cols-2 gap-1.5">
             <button
+              type="button"
               onClick={() => setHourFilter('8to17')}
               className={`py-2 px-2 rounded border text-center font-bold text-[11px] transition-colors ${
                 hourFilter === '8to17'
@@ -236,6 +362,7 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
               08:00 – 17:00 WITA
             </button>
             <button
+              type="button"
               onClick={() => setHourFilter('all')}
               className={`py-2 px-2 rounded border text-center font-bold text-[11px] transition-colors ${
                 hourFilter === 'all'
@@ -248,45 +375,283 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
           </div>
         </div>
 
-        {/* Date Filter */}
+        {/* Mode Info: Today Only */}
         <div>
-          <label className="block text-slate-500 font-bold mb-1.5 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-            <Calendar className="w-3.5 h-3.5 text-blue-600" />
-            3. Rentang Tanggal
-          </label>
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              onClick={() => setDateFilter('all')}
-              className={`py-2 px-2 rounded border text-center font-bold text-[11px] transition-colors ${
-                dateFilter === 'all'
-                  ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
-                  : 'bg-slate-50 border-slate-300 text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Semua Tanggal
-            </button>
-            <button
-              onClick={() => setDateFilter('today')}
-              className={`py-2 px-2 rounded border text-center font-bold text-[11px] transition-colors ${
-                dateFilter === 'today'
-                  ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
-                  : 'bg-slate-50 border-slate-300 text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Hari Ini (Today)
-            </button>
+          <span className="block text-slate-500 font-bold mb-1.5 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+            <CalendarIcon className="w-3.5 h-3.5 text-emerald-600" />
+            3. Mode Pratinjau Tabel Web
+          </span>
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded px-3 py-2 text-emerald-900 flex items-center justify-between">
+            <div>
+              <div className="font-bold text-[11px]">KHUSUS HARI INI ({todayStr})</div>
+              <div className="text-[10px] text-emerald-700">Data kemarin dipisah ke file arsip</div>
+            </div>
+            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
           </div>
         </div>
       </div>
 
-      {/* 3. KPI Statistics Pill Strip */}
+      {/* 3. Calendar Archive Downloader for Previous Days */}
+      <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
+        <div className="bg-slate-900 text-white px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="p-1.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
+              <Archive className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold tracking-tight">
+                Kalender Unduh Data Hari Sebelumnya (File Excel Terpisah)
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Pilih tanggal di kalender untuk mengunduh data yang terekam pada hari-hari sebelumnya tanpa memuat ke tabel web.
+              </p>
+            </div>
+          </div>
+          <span className="font-mono text-[11px] bg-slate-800 border border-slate-700 px-2.5 py-1 rounded text-emerald-300 self-start sm:self-auto">
+            {pastDatesCount} Hari Arsip Tersedia
+          </span>
+        </div>
+
+        <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left: Interactive Monthly Calendar */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => shiftCalendarMonth(-1)}
+                  aria-label="Bulan sebelumnya"
+                  className="p-1.5 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="font-mono font-bold text-sm text-slate-800 min-w-[140px] text-center">
+                  {MONTH_NAMES_ID[calendarMonth.month]} {calendarMonth.year}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => shiftCalendarMonth(1)}
+                  aria-label="Bulan berikutnya"
+                  className="p-1.5 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <button
+                  type="button"
+                  onClick={() => handleSelectArchiveDate(yesterdayStr)}
+                  className={`px-2.5 py-1 rounded border font-semibold transition-colors ${
+                    selectedArchiveDate === yesterdayStr
+                      ? 'bg-blue-600 text-white border-blue-700'
+                      : 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'
+                  }`}
+                >
+                  Kemarin ({yesterdayStr})
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="archive-date-picker" className="text-[11px] text-slate-500 font-semibold">
+                    Lompat:
+                  </label>
+                  <input
+                    id="archive-date-picker"
+                    type="date"
+                    max={yesterdayStr}
+                    value={selectedArchiveDate}
+                    onChange={(e) => {
+                      if (e.target.value) handleSelectArchiveDate(e.target.value);
+                    }}
+                    className="bg-slate-50 border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Calendar Grid */}
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <div className="grid grid-cols-7 bg-slate-100 border-b border-slate-200 text-center font-mono text-[11px] font-bold text-slate-600 py-1.5">
+                {WEEKDAY_HEADERS_ID.map((w) => (
+                  <div key={w}>{w}</div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-px bg-slate-200">
+                {calendarCells.map((cell, idx) => {
+                  if (!cell.dateStr || cell.dayNum === null) {
+                    return <div key={`empty-${idx}`} className="bg-slate-50/70 min-h-[54px]" />;
+                  }
+                  const dStr = cell.dateStr;
+                  const info = dateInfoMap[dStr];
+                  const isTodayCell = dStr === todayStr;
+                  const isFutureCell = dStr > todayStr;
+                  const isSelected = dStr === selectedArchiveDate;
+                  const hasData = !!info && info.count > 0;
+                  const isClickable = !isTodayCell && !isFutureCell;
+
+                  return (
+                    <button
+                      key={dStr}
+                      type="button"
+                      disabled={!isClickable}
+                      aria-pressed={isSelected}
+                      aria-label={`${formatDateIndonesian(dStr)}${isTodayCell ? ', Hari Ini di tabel pratinjau' : hasData ? `, ${info.count} baris data` : ', tidak ada data'}`}
+                      onClick={() => isClickable && handleSelectArchiveDate(dStr)}
+                      className={`min-h-[54px] p-1.5 flex flex-col items-center justify-between text-xs font-mono transition-all focus-visible:outline-2 focus-visible:outline-blue-600 ${
+                        isSelected
+                          ? 'bg-blue-600 text-white font-bold ring-2 ring-inset ring-blue-300'
+                          : isTodayCell
+                          ? 'bg-emerald-50 text-emerald-900 cursor-default'
+                          : isFutureCell
+                          ? 'bg-slate-50 text-slate-300 cursor-not-allowed'
+                          : hasData
+                          ? 'bg-white hover:bg-blue-50 text-slate-800 cursor-pointer'
+                          : 'bg-white hover:bg-slate-50 text-slate-400 cursor-pointer'
+                      }`}
+                    >
+                      <span className="text-xs font-bold leading-none">{cell.dayNum}</span>
+                      {isTodayCell ? (
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-200/80 text-emerald-900 font-bold">
+                          Hari Ini
+                        </span>
+                      ) : hasData ? (
+                        <span
+                          className={`text-[9px] px-1 py-0.2 rounded font-bold flex items-center gap-0.5 ${
+                            isSelected
+                              ? 'bg-blue-500 text-white'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}
+                        >
+                          {formatCompactCount(info.count)}
+                        </span>
+                      ) : (
+                        <span className="text-[9px] opacity-40">—</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-100 border border-emerald-300" />
+                Ada Data Tersimpan (Angka = Jumlah Baris)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-blue-600" />
+                Tanggal Dipilih untuk Download
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-50 border border-emerald-300" />
+                Hari Ini (Ditampilkan di Tabel Web)
+              </span>
+            </div>
+          </div>
+
+          {/* Right: Selected Archive Date Download Panel */}
+          <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-4">
+            <div>
+              <div className="text-[11px] font-mono uppercase font-bold text-slate-500">
+                Arsip Tanggal Terpilih
+              </div>
+              <div className="text-base font-bold text-slate-900 mt-0.5">
+                {formatDateIndonesian(selectedArchiveDate)}
+              </div>
+              <div className="font-mono text-xs text-slate-500 mt-0.5">
+                File terpisah: <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-700">telemetry_{selectedArchiveDate}_node_{selectedNode}.xlsx</code>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+              <div className="bg-white p-2.5 rounded border border-slate-200">
+                <div className="text-[10px] text-slate-400 uppercase font-bold">Data Terekam</div>
+                <div className="text-sm font-bold text-slate-800 mt-0.5">
+                  {selectedArchiveInfo
+                    ? `${selectedArchiveInfo.count.toLocaleString('id-ID')} Baris`
+                    : datesLoaded
+                    ? '0 Baris'
+                    : 'Memuat...'}
+                </div>
+              </div>
+              <div className="bg-white p-2.5 rounded border border-slate-200">
+                <div className="text-[10px] text-slate-400 uppercase font-bold">Status File Excel</div>
+                <div className="text-xs font-bold mt-1">
+                  {selectedArchiveInfo?.archived_excel ? (
+                    <span className="text-emerald-700 flex items-center gap-1">
+                      <Check className="w-3.5 h-3.5" /> Tersimpan di Server
+                    </span>
+                  ) : selectedArchiveInfo && selectedArchiveInfo.count > 0 ? (
+                    <span className="text-blue-700">Siap Dibuat (.xlsx)</span>
+                  ) : (
+                    <span className="text-slate-400">Belum Ada Data</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="text-[11px] text-slate-600 bg-white p-2.5 rounded border border-slate-200 font-mono">
+              Filter aktif saat unduh:{' '}
+              <strong className="text-slate-900">
+                {selectedNode === 'all' ? 'Semua Node (16 Tab)' : `Node ${selectedNode}`}
+              </strong>{' '}
+              •{' '}
+              <strong className="text-slate-900">
+                {hourFilter === '8to17' ? '08:00–17:00 WITA' : 'Semua Jam (24H)'}
+              </strong>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={datesLoaded && (!selectedArchiveInfo || selectedArchiveInfo.count === 0)}
+                onClick={handleDownloadArchiveExcel}
+                className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:border-slate-300 disabled:cursor-not-allowed active:scale-98 text-white px-4 py-2.5 rounded-md font-bold text-xs tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 border border-emerald-700"
+              >
+                {downloadingArchiveExcel ? (
+                  <>
+                    <Check className="w-4 h-4 animate-bounce" />
+                    <span>MENGUNDUH EXCEL {selectedArchiveDate}...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4" />
+                    <span>DOWNLOAD EXCEL ({selectedArchiveDate}).XLSX</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={datesLoaded && (!selectedArchiveInfo || selectedArchiveInfo.count === 0)}
+                onClick={handleDownloadArchiveCsv}
+                className="w-full bg-white hover:bg-slate-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-blue-700 px-4 py-2 rounded-md font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-2 border border-blue-300"
+              >
+                {downloadingArchiveCsv ? (
+                  <>
+                    <Check className="w-4 h-4 animate-bounce" />
+                    <span>MENGUNDUH CSV {selectedArchiveDate}...</span>
+                  </>
+                ) : (
+                  <>
+                    <FileText className="w-4 h-4" />
+                    <span>DOWNLOAD CSV ({selectedArchiveDate}).CSV</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. KPI Statistics Pill Strip (Today Only) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs font-mono">
         <div className="bg-white p-3 rounded border border-slate-200">
-          <div className="text-slate-400 text-[10px] uppercase font-bold">Total Transmisi</div>
-          <div className="text-lg font-bold text-slate-800 mt-0.5">{rows.length} Baris</div>
+          <div className="text-slate-400 text-[10px] uppercase font-bold">Total Transmisi Hari Ini</div>
+          <div className="text-lg font-bold text-slate-800 mt-0.5">{rows.length.toLocaleString('id-ID')} Baris</div>
         </div>
         <div className="bg-blue-50/60 p-3 rounded border border-blue-200">
-          <div className="text-blue-600 text-[10px] uppercase font-bold">Rata-rata Lux</div>
+          <div className="text-blue-600 text-[10px] uppercase font-bold">Rata-rata Lux (Hari Ini)</div>
           <div className="text-lg font-bold text-blue-900 mt-0.5">{summary.avg_lux.toFixed(2)} lx</div>
         </div>
         <div className="bg-emerald-50/60 p-3 rounded border border-emerald-200">
@@ -307,47 +672,70 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
         </div>
       </div>
 
-      {/* 4. Live Spreadsheet Preview Table (Formatted Exactly like the Reference Image) */}
+      {/* 5. Live Spreadsheet Preview Table (Today Only, Fast Paginated) */}
       <div className="bg-white rounded-lg shadow-sm border border-slate-300 overflow-hidden font-sans">
-        <div className="bg-slate-100/80 px-4 py-2.5 border-b border-slate-300 flex items-center justify-between text-slate-700 font-mono text-xs">
-          <span className="font-bold flex items-center gap-2">
+        <div className="bg-slate-100/80 px-4 py-2.5 border-b border-slate-300 flex flex-wrap items-center justify-between gap-2 text-slate-700 font-mono text-xs">
+          <span id="excel-preview-caption" className="font-bold flex items-center gap-2">
             <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            Pratinjau Tabel Excel / CSV (Standar Server Logger WITA)
+            Pratinjau Tabel Excel / CSV — Khusus Hari Ini ({todayStr} WITA)
           </span>
-          <button
-            onClick={() => fetchPreview()}
-            className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-bold"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+
+          <div className="flex items-center gap-3">
+            {rows.length > 0 && (
+              <span className="text-[11px] text-slate-500">
+                Menampilkan {startRowIdx + 1}–{Math.min(startRowIdx + PAGE_SIZE, rows.length)} dari{' '}
+                <strong className="text-slate-800">{rows.length.toLocaleString('id-ID')}</strong> baris
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                fetchTodayPreview();
+                loadArchiveDates();
+              }}
+              className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-bold"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
         </div>
 
-        <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="excel-preview-caption"
+          className="overflow-x-auto max-h-[560px] overflow-y-auto"
+        >
           <table className="w-full text-xs border-collapse border border-slate-300 font-sans">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold text-center">
-                <th className="border border-slate-300 px-3 py-2 w-14">No</th>
-                <th className="border border-slate-300 px-4 py-2">Waktu Terima Server</th>
-                <th className="border border-slate-300 px-3 py-2 w-16">Node</th>
-                <th className="border border-slate-300 px-3 py-2 w-24">Jam Sensor</th>
-                <th className="border border-slate-300 px-4 py-2 text-right">Intensitas Cahaya (lx)</th>
-                <th className="border border-slate-300 px-4 py-2 text-right">
+            <caption className="sr-only">
+              Pratinjau tabel Excel khusus data hari ini {todayStr} WITA
+            </caption>
+            <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#cbd5e1]">
+              <tr className="border-b border-slate-300 text-slate-900 font-bold text-center">
+                <th scope="col" className="border border-slate-300 px-3 py-2 w-14">No</th>
+                <th scope="col" className="border border-slate-300 px-4 py-2">Waktu Terima Server</th>
+                <th scope="col" className="border border-slate-300 px-3 py-2 w-16">Node</th>
+                <th scope="col" className="border border-slate-300 px-3 py-2 w-24">Jam Sensor</th>
+                <th scope="col" className="border border-slate-300 px-4 py-2 text-right">Intensitas Cahaya (lx)</th>
+                <th scope="col" className="border border-slate-300 px-4 py-2 text-right">
                   {selectedNode === '11' || selectedNode === '12' ? 'Power Dimmer (%)' : 'Tegangan Baterai (V)'}
                 </th>
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 ? (
+              {visibleRows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-8 text-slate-400 font-mono">
-                    Tidak ada data yang cocok dengan filter yang dipilih.
+                    {isLoading
+                      ? 'Memuat data hari ini...'
+                      : `Belum ada data terekam untuk hari ini (${todayStr}) pada filter yang dipilih.`}
                   </td>
                 </tr>
               ) : (
-                rows.map((row, idx) => (
+                visibleRows.map((row, idx) => (
                   <tr
-                    key={idx}
+                    key={`${row[0]}-${idx}`}
                     className="hover:bg-slate-50 transition-colors border-b border-slate-200"
                   >
                     <td className="border border-slate-300 px-3 py-1.5 text-center font-mono text-slate-600">
@@ -379,7 +767,6 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
               {/* Exact Styled Footer Rows in Light Blue (#D9E1F2) */}
               {rows.length > 0 && (
                 <>
-                  {/* Rata-rata */}
                   <tr className="bg-[#D9E1F2] border-t-2 border-slate-400 font-bold text-slate-900">
                     <td colSpan={4} className="border border-slate-300 px-4 py-1.5 text-right font-sans">
                       Rata-rata
@@ -393,7 +780,6 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
                     </td>
                   </tr>
 
-                  {/* Maksimum */}
                   <tr className="bg-[#D9E1F2] border-t border-slate-300 font-bold text-slate-900">
                     <td colSpan={4} className="border border-slate-300 px-4 py-1.5 text-right font-sans">
                       Maksimum
@@ -407,7 +793,6 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
                     </td>
                   </tr>
 
-                  {/* Minimum */}
                   <tr className="bg-[#D9E1F2] border-t border-slate-300 font-bold text-slate-900">
                     <td colSpan={4} className="border border-slate-300 px-4 py-1.5 text-right font-sans">
                       Minimum
@@ -425,6 +810,49 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Fast Pagination Controls for Today's Rows */}
+        {totalPages > 1 && (
+          <div className="bg-slate-50 px-4 py-2.5 border-t border-slate-300 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+            <span className="text-slate-600">
+              Halaman <strong>{safePage}</strong> dari <strong>{totalPages}</strong> ({PAGE_SIZE} baris/halaman)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(1)}
+                className="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 font-semibold"
+              >
+                Awal
+              </button>
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 font-semibold"
+              >
+                Sebelumnya
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 font-semibold"
+              >
+                Berikutnya
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(totalPages)}
+                className="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 font-semibold"
+              >
+                Terakhir
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
