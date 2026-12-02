@@ -108,16 +108,14 @@ export const DiurnalChart: React.FC<DiurnalChartProps> = ({
         const val = pt[key];
         if (val === null || val === undefined) {
           transformed[key] = null;
-        } else if (scaleMode === 'log') {
-          transformed[key] = Math.max(1, Number(val));
         } else {
-          transformed[key] = Number(val);
+          transformed[key] = Math.max(0, Number(val));
         }
       }
 
       return transformed;
     });
-  }, [data, scaleMode]);
+  }, [data]);
 
   const hasSolarNoon = useMemo(() => {
     return chartData.some((p) => p.formattedTime === '12:00');
@@ -350,9 +348,9 @@ export const DiurnalChart: React.FC<DiurnalChartProps> = ({
 
               {scaleMode === 'log' ? (
                 <YAxis
-                  scale="log"
-                  domain={[10, 150000]}
-                  ticks={[10, 50, 100, 300, 500, 1000, 5000, 20000, 80000, 120000]}
+                  scale="symlog"
+                  domain={[0, 150000]}
+                  ticks={[0, 10, 50, 100, 300, 500, 1000, 5000, 20000, 80000, 150000]}
                   tick={{ fill: '#64748B', fontSize: 10, fontFamily: 'JetBrains Mono' }}
                   stroke="#C4C5D7"
                   tickFormatter={(val) => {
@@ -364,11 +362,12 @@ export const DiurnalChart: React.FC<DiurnalChartProps> = ({
               ) : (
                 <YAxis
                   scale="auto"
-                  domain={[0, 125000]}
-                  ticks={[0, 25000, 50000, 75000, 100000, 125000]}
+                  domain={[0, 150000]}
+                  ticks={[0, 25000, 50000, 75000, 100000, 125000, 150000]}
                   tick={{ fill: '#64748B', fontSize: 10, fontFamily: 'JetBrains Mono' }}
                   stroke="#C4C5D7"
                   tickFormatter={(val) => (val >= 1000 ? `${val / 1000}k lx` : `${val} lx`)}
+                  allowDataOverflow={true}
                 />
               )}
 
