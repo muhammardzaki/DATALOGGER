@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { TelemetryPoint } from '../types/telemetry';
 import {
   FileSpreadsheet,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Download,
   Archive,
 } from 'lucide-react';
@@ -51,7 +52,8 @@ const MONTH_NAMES_ID = [
   'November',
   'Desember',
 ];
-const WEEKDAY_HEADERS_ID = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+// Sunday-first layout matching standard compact date picker popup
+const WEEKDAY_HEADERS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
 function getWitaDateStr(offsetDays = 0, baseDateStr?: string): string {
   const baseMs = baseDateStr
@@ -73,9 +75,10 @@ function formatDateIndonesian(dateStr: string): string {
   }).format(dt);
 }
 
-function formatCompactCount(count: number): string {
-  if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
-  return String(count);
+function formatInputDisplayDate(dateStr: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const [y, m, d] = dateStr.split('-');
+  return `${d} / ${m} / ${y}`;
 }
 
 export const ExportDataView: React.FC<ExportDataViewProps> = () => {
@@ -98,15 +101,17 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
   const [downloadingArchiveExcel, setDownloadingArchiveExcel] = useState(false);
   const [downloadingArchiveCsv, setDownloadingArchiveCsv] = useState(false);
 
-  // Calendar archive states (previous days)
+  // Compact Popup Calendar Archive States
   const [datesInfo, setDatesInfo] = useState<ExportDateInfo[]>([]);
   const [datesLoaded, setDatesLoaded] = useState(false);
   const [selectedArchiveDate, setSelectedArchiveDate] = useState<string>(initialYesterday);
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>(() => {
     const [y, m] = initialYesterday.split('-').map(Number);
     return { year: y, month: m - 1 };
   });
 
+  const calendarContainerRef = useRef<HTMLDivElement>(null);
   const yesterdayStr = useMemo(() => getWitaDateStr(-1, todayStr), [todayStr]);
 
   const dateInfoMap = useMemo(() => {
@@ -116,6 +121,27 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
     }
     return map;
   }, [datesInfo]);
+
+  // Close compact calendar popover on outside click or Escape
+  useEffect(() => {
+    if (!isCalendarOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (calendarContainerRef.current && !calendarContainerRef.current.contains(e.target as Node)) {
+        setIsCalendarOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsCalendarOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [isCalendarOpen]);
 
   // Fetch available dates for calendar archive
   const loadArchiveDates = useCallback(async () => {
@@ -209,6 +235,7 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
     if (y && m) {
       setCalendarMonth({ year: y, month: m - 1 });
     }
+    setIsCalendarOpen(false);
   };
 
   const shiftCalendarMonth = (delta: number) => {
@@ -218,27 +245,53 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
     });
   };
 
-  // Build calendar cells for current month (Monday-first grid)
-  const calendarCells = useMemo(() => {
-    const firstDay = new Date(Date.UTC(calendarMonth.year, calendarMonth.month, 1));
-    const daysInMonth = new Date(Date.UTC(calendarMonth.year, calendarMonth.month + 1, 0)).getUTCDate();
-    // Convert JS Sunday=0..Saturday=6 into Monday=0..Sunday=6
-    const startOffset = (firstDay.getUTCDay() + 6) % 7;
+  // Month-year dropdown options (covering all recorded months + current year surrounding months)
+  const monthOptions = useMemo(() => {
+    const keys = new Set<string>();
+    const [ty, tm] = todayStr.split('-').map(Number);
+    for (let offset = -6; offset <= 0; offset++) {
+      const d = new Date(Date.UTC(ty, tm - 1 + offset, 1));
+      keys.add(`${d.getUTCFullYear()}-${String(d.getUTCMonth()).padStart(2, '0')}`);
+    }
+    for (const item of datesInfo) {
+      const [iy, im] = item.date.split('-').map(Number);
+      if (iy && im) {
+        keys.add(`${iy}-${String(im - 1).padStart(2, '0')}`);
+      }
+    }
+    keys.add(`${calendarMonth.year}-${String(calendarMonth.month).padStart(2, '0')}`);
+    return Array.from(keys)
+      .sort()
+      .map((k) => {
+        const [y, m] = k.split('-').map(Number);
+        return { value: k, year: y, month: m, label: `${MONTH_NAMES_ID[m]} ${y}` };
+      });
+  }, [todayStr, datesInfo, calendarMonth]);
 
+  // Build 6-week (or 5-week) Sunday-first calendar grid including leading/trailing month days (like native picker)
+  const calendarCells = useMemo(() => {
+    const year = calendarMonth.year;
+    const month = calendarMonth.month;
+    const firstDay = new Date(Date.UTC(year, month, 1));
+    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const startOffset = firstDay.getUTCDay(); // 0=Sun..6=Sat
+
+    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
     const cells: Array<{
-      dateStr: string | null;
-      dayNum: number | null;
+      dateStr: string;
+      dayNum: number;
+      isCurrentMonth: boolean;
+      dayOfWeek: number; // 0=Sun..6=Sat
     }> = [];
 
-    for (let i = 0; i < startOffset; i++) {
-      cells.push({ dateStr: null, dayNum: null });
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      const mStr = String(calendarMonth.month + 1).padStart(2, '0');
-      const dStr = String(d).padStart(2, '0');
+    for (let i = 0; i < totalCells; i++) {
+      const dt = new Date(Date.UTC(year, month, 1 - startOffset + i));
+      const dStr = dt.toISOString().slice(0, 10);
       cells.push({
-        dateStr: `${calendarMonth.year}-${mStr}-${dStr}`,
-        dayNum: d,
+        dateStr: dStr,
+        dayNum: dt.getUTCDate(),
+        isCurrentMonth: dt.getUTCMonth() === month && dt.getUTCFullYear() === year,
+        dayOfWeek: dt.getUTCDay(),
       });
     }
     return cells;
@@ -278,7 +331,6 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Today Excel Export Button */}
           <button
             type="button"
             onClick={handleDownloadTodayExcel}
@@ -297,7 +349,6 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
             )}
           </button>
 
-          {/* Today CSV Export Button */}
           <button
             type="button"
             onClick={handleDownloadTodayCsv}
@@ -391,255 +442,272 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
         </div>
       </div>
 
-      {/* 3. Calendar Archive Downloader for Previous Days */}
-      <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-        <div className="bg-slate-900 text-white px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
-              <Archive className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold tracking-tight">
-                Kalender Unduh Data Hari Sebelumnya (File Excel Terpisah)
-              </h3>
-              <p className="text-[11px] text-slate-400">
-                Pilih tanggal di kalender untuk mengunduh data yang terekam pada hari-hari sebelumnya tanpa memuat ke tabel web.
-              </p>
-            </div>
-          </div>
-          <span className="font-mono text-[11px] bg-slate-800 border border-slate-700 px-2.5 py-1 rounded text-emerald-300 self-start sm:self-auto">
-            {pastDatesCount} Hari Arsip Tersedia
-          </span>
-        </div>
-
-        <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left: Interactive Monthly Calendar */}
-          <div className="lg:col-span-7 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => shiftCalendarMonth(-1)}
-                  aria-label="Bulan sebelumnya"
-                  className="p-1.5 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="font-mono font-bold text-sm text-slate-800 min-w-[140px] text-center">
-                  {MONTH_NAMES_ID[calendarMonth.month]} {calendarMonth.year}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => shiftCalendarMonth(1)}
-                  aria-label="Bulan berikutnya"
-                  className="p-1.5 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+      {/* 3. Compact Calendar Archive Bar (Popup Date Picker with Recorded Data Markers) */}
+      <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Left: Label + Date Input Trigger + Compact Popup */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-md bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                <Archive className="w-4 h-4" />
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                <button
-                  type="button"
-                  onClick={() => handleSelectArchiveDate(yesterdayStr)}
-                  className={`px-2.5 py-1 rounded border font-semibold transition-colors ${
-                    selectedArchiveDate === yesterdayStr
-                      ? 'bg-blue-600 text-white border-blue-700'
-                      : 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'
-                  }`}
-                >
-                  Kemarin ({yesterdayStr})
-                </button>
-
-                <div className="flex items-center gap-1.5">
-                  <label htmlFor="archive-date-picker" className="text-[11px] text-slate-500 font-semibold">
-                    Lompat:
-                  </label>
-                  <input
-                    id="archive-date-picker"
-                    type="date"
-                    max={yesterdayStr}
-                    value={selectedArchiveDate}
-                    onChange={(e) => {
-                      if (e.target.value) handleSelectArchiveDate(e.target.value);
-                    }}
-                    className="bg-slate-50 border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
+              <div>
+                <div className="text-xs font-bold text-slate-800 flex items-center gap-2">
+                  <span>Unduh Arsip Hari Sebelumnya</span>
+                  <span className="font-mono text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.2 rounded font-bold">
+                    {pastDatesCount} Hari Tersimpan
+                  </span>
                 </div>
+                <p className="text-[11px] text-slate-500">
+                  Klik tanggal untuk buka kalender. Tanggal bertanda <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 align-middle mx-0.5" /> memiliki data terekam.
+                </p>
               </div>
             </div>
 
-            {/* Calendar Grid */}
-            <div className="border border-slate-200 rounded-lg overflow-hidden">
-              <div className="grid grid-cols-7 bg-slate-100 border-b border-slate-200 text-center font-mono text-[11px] font-bold text-slate-600 py-1.5">
-                {WEEKDAY_HEADERS_ID.map((w) => (
-                  <div key={w}>{w}</div>
-                ))}
-              </div>
-              <div className="grid grid-cols-7 gap-px bg-slate-200">
-                {calendarCells.map((cell, idx) => {
-                  if (!cell.dateStr || cell.dayNum === null) {
-                    return <div key={`empty-${idx}`} className="bg-slate-50/70 min-h-[54px]" />;
-                  }
-                  const dStr = cell.dateStr;
-                  const info = dateInfoMap[dStr];
-                  const isTodayCell = dStr === todayStr;
-                  const isFutureCell = dStr > todayStr;
-                  const isSelected = dStr === selectedArchiveDate;
-                  const hasData = !!info && info.count > 0;
-                  const isClickable = !isTodayCell && !isFutureCell;
+            {/* Compact Date Field Trigger + Floating Popover Calendar */}
+            <div ref={calendarContainerRef} className="relative inline-flex items-center gap-2">
+              <button
+                id="archive-calendar-trigger"
+                type="button"
+                aria-expanded={isCalendarOpen}
+                aria-controls="archive-calendar-popover"
+                onClick={() => setIsCalendarOpen((open) => !open)}
+                className={`flex items-center justify-between gap-3 px-3 py-2 rounded-md border text-xs font-mono font-bold transition-all min-w-[170px] ${
+                  isCalendarOpen
+                    ? 'border-blue-600 ring-2 ring-blue-500/20 bg-white text-slate-900'
+                    : 'border-slate-300 hover:border-blue-400 bg-slate-50 text-slate-800'
+                }`}
+              >
+                <span>{formatInputDisplayDate(selectedArchiveDate)}</span>
+                <CalendarIcon className="w-4 h-4 text-slate-600 shrink-0" />
+              </button>
 
-                  return (
+              <button
+                type="button"
+                onClick={() => handleSelectArchiveDate(yesterdayStr)}
+                className={`px-2.5 py-2 rounded-md border font-mono text-[11px] font-bold transition-colors ${
+                  selectedArchiveDate === yesterdayStr
+                    ? 'bg-blue-600 text-white border-blue-700'
+                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                Kemarin
+              </button>
+
+              {/* Compact Floating Calendar Popover (matching browser date-picker look + data markers) */}
+              {isCalendarOpen && (
+                <div
+                  id="archive-calendar-popover"
+                  role="region"
+                  aria-label="Kalender arsip tanggal terekam"
+                  className="absolute top-full left-0 mt-2 z-50 w-[308px] max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 p-3.5 select-none"
+                >
+                  {/* Top Month Navigation */}
+                  <div className="flex items-center justify-between gap-2 mb-3">
                     <button
-                      key={dStr}
                       type="button"
-                      disabled={!isClickable}
-                      aria-pressed={isSelected}
-                      aria-label={`${formatDateIndonesian(dStr)}${isTodayCell ? ', Hari Ini di tabel pratinjau' : hasData ? `, ${info.count} baris data` : ', tidak ada data'}`}
-                      onClick={() => isClickable && handleSelectArchiveDate(dStr)}
-                      className={`min-h-[54px] p-1.5 flex flex-col items-center justify-between text-xs font-mono transition-all focus-visible:outline-2 focus-visible:outline-blue-600 ${
-                        isSelected
-                          ? 'bg-blue-600 text-white font-bold ring-2 ring-inset ring-blue-300'
-                          : isTodayCell
-                          ? 'bg-emerald-50 text-emerald-900 cursor-default'
-                          : isFutureCell
-                          ? 'bg-slate-50 text-slate-300 cursor-not-allowed'
-                          : hasData
-                          ? 'bg-white hover:bg-blue-50 text-slate-800 cursor-pointer'
-                          : 'bg-white hover:bg-slate-50 text-slate-400 cursor-pointer'
-                      }`}
+                      onClick={() => shiftCalendarMonth(-1)}
+                      aria-label="Bulan sebelumnya"
+                      className="p-1.5 rounded-md hover:bg-slate-100 text-slate-600 transition-colors"
                     >
-                      <span className="text-xs font-bold leading-none">{cell.dayNum}</span>
-                      {isTodayCell ? (
-                        <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-200/80 text-emerald-900 font-bold">
-                          Hari Ini
-                        </span>
-                      ) : hasData ? (
-                        <span
-                          className={`text-[9px] px-1 py-0.2 rounded font-bold flex items-center gap-0.5 ${
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <div className="relative flex items-center">
+                      <select
+                        aria-label="Pilih bulan dan tahun"
+                        value={`${calendarMonth.year}-${String(calendarMonth.month).padStart(2, '0')}`}
+                        onChange={(e) => {
+                          const [y, m] = e.target.value.split('-').map(Number);
+                          setCalendarMonth({ year: y, month: m });
+                        }}
+                        className="appearance-none bg-slate-100 hover:bg-slate-200/80 border border-slate-400/70 rounded-md pl-3 pr-7 py-1 text-xs font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        {monthOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-700 pointer-events-none absolute right-2" />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => shiftCalendarMonth(1)}
+                      aria-label="Bulan berikutnya"
+                      className="p-1.5 rounded-md hover:bg-slate-100 text-slate-600 transition-colors"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Weekday Row (Min .. Sab) */}
+                  <div className="grid grid-cols-7 text-center text-[11px] font-medium mb-1.5">
+                    {WEEKDAY_HEADERS_ID.map((w, idx) => (
+                      <div
+                        key={w}
+                        className={idx === 0 || idx === 6 ? 'text-rose-500' : 'text-slate-500'}
+                      >
+                        {w}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Compact Day Cells Grid */}
+                  <div className="grid grid-cols-7 gap-1 text-xs">
+                    {calendarCells.map((cell) => {
+                      const info = dateInfoMap[cell.dateStr];
+                      const hasData = !!info && info.count > 0;
+                      const isTodayCell = cell.dateStr === todayStr;
+                      const isFutureCell = cell.dateStr > todayStr;
+                      const isBlocked = isTodayCell || isFutureCell;
+                      const isSelected = cell.dateStr === selectedArchiveDate;
+                      const isWeekend = cell.dayOfWeek === 0 || cell.dayOfWeek === 6;
+
+                      return (
+                        <button
+                          key={cell.dateStr}
+                          type="button"
+                          disabled={isBlocked}
+                          title={
+                            isTodayCell
+                              ? 'Hari ini (sudah tampil di tabel bawah)'
+                              : hasData
+                              ? `${formatDateIndonesian(cell.dateStr)} • ${info.count.toLocaleString('id-ID')} baris data`
+                              : isFutureCell
+                              ? 'Tanggal mendatang'
+                              : `${formatDateIndonesian(cell.dateStr)} • Tidak ada data`
+                          }
+                          aria-label={`${formatDateIndonesian(cell.dateStr)}${
+                            hasData ? `, ${info.count} baris data terekam` : ', tidak ada data'
+                          }`}
+                          aria-pressed={isSelected}
+                          onClick={() => !isBlocked && handleSelectArchiveDate(cell.dateStr)}
+                          className={`relative h-9 w-full rounded-md flex flex-col items-center justify-center transition-all focus-visible:outline-2 focus-visible:outline-blue-600 ${
                             isSelected
-                              ? 'bg-blue-500 text-white'
-                              : 'bg-emerald-100 text-emerald-800'
+                              ? 'bg-blue-600 text-white font-bold ring-2 ring-blue-300 ring-offset-1'
+                              : isBlocked
+                              ? `bg-slate-200/80 cursor-not-allowed ${
+                                  isWeekend ? 'text-rose-300' : 'text-slate-400'
+                                }`
+                              : hasData
+                              ? `bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 font-bold cursor-pointer ${
+                                  !cell.isCurrentMonth
+                                    ? 'opacity-70 text-emerald-700'
+                                    : isWeekend
+                                    ? 'text-rose-600'
+                                    : 'text-slate-900'
+                                }`
+                              : `hover:bg-slate-100 cursor-pointer ${
+                                  !cell.isCurrentMonth
+                                    ? isWeekend
+                                      ? 'text-rose-300'
+                                      : 'text-slate-300'
+                                    : isWeekend
+                                    ? 'text-rose-500'
+                                    : 'text-slate-700'
+                                }`
                           }`}
                         >
-                          {formatCompactCount(info.count)}
-                        </span>
-                      ) : (
-                        <span className="text-[9px] opacity-40">—</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                          <span className="leading-none">{cell.dayNum}</span>
+                          {hasData && (
+                            <span
+                              className={`mt-0.5 w-1.5 h-1.5 rounded-full ${
+                                isSelected ? 'bg-white' : 'bg-emerald-500'
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-            <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-100 border border-emerald-300" />
-                Ada Data Tersimpan (Angka = Jumlah Baris)
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-blue-600" />
-                Tanggal Dipilih untuk Download
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-50 border border-emerald-300" />
-                Hari Ini (Ditampilkan di Tabel Web)
-              </span>
+                  {/* Compact Legend & Quick Footer */}
+                  <div className="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-1.5 text-slate-600 font-medium">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                      <span>Terekam</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectArchiveDate(yesterdayStr)}
+                        className="px-2.5 py-1 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold"
+                      >
+                        Kemarin
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsCalendarOpen(false)}
+                        className="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold"
+                      >
+                        Tutup
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Right: Selected Archive Date Download Panel */}
-          <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-4">
-            <div>
-              <div className="text-[11px] font-mono uppercase font-bold text-slate-500">
-                Arsip Tanggal Terpilih
-              </div>
-              <div className="text-base font-bold text-slate-900 mt-0.5">
+          {/* Right: Selected Archive Status & Direct Download Buttons */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="font-mono text-[11px] bg-slate-50 border border-slate-200 rounded px-3 py-1.5 text-slate-700">
+              <div className="font-bold text-slate-900">
                 {formatDateIndonesian(selectedArchiveDate)}
               </div>
-              <div className="font-mono text-xs text-slate-500 mt-0.5">
-                File terpisah: <code className="bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-700">telemetry_{selectedArchiveDate}_node_{selectedNode}.xlsx</code>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 font-mono text-xs">
-              <div className="bg-white p-2.5 rounded border border-slate-200">
-                <div className="text-[10px] text-slate-400 uppercase font-bold">Data Terekam</div>
-                <div className="text-sm font-bold text-slate-800 mt-0.5">
+              <div className="text-[10px] text-slate-500 flex items-center gap-1.5">
+                <span>
                   {selectedArchiveInfo
-                    ? `${selectedArchiveInfo.count.toLocaleString('id-ID')} Baris`
+                    ? `${selectedArchiveInfo.count.toLocaleString('id-ID')} baris`
                     : datesLoaded
-                    ? '0 Baris'
+                    ? '0 baris'
                     : 'Memuat...'}
-                </div>
-              </div>
-              <div className="bg-white p-2.5 rounded border border-slate-200">
-                <div className="text-[10px] text-slate-400 uppercase font-bold">Status File Excel</div>
-                <div className="text-xs font-bold mt-1">
-                  {selectedArchiveInfo?.archived_excel ? (
-                    <span className="text-emerald-700 flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" /> Tersimpan di Server
-                    </span>
-                  ) : selectedArchiveInfo && selectedArchiveInfo.count > 0 ? (
-                    <span className="text-blue-700">Siap Dibuat (.xlsx)</span>
-                  ) : (
-                    <span className="text-slate-400">Belum Ada Data</span>
-                  )}
-                </div>
+                </span>
+                {selectedArchiveInfo?.archived_excel && (
+                  <span className="text-emerald-700 font-bold">• Tersimpan (.xlsx)</span>
+                )}
               </div>
             </div>
 
-            <div className="text-[11px] text-slate-600 bg-white p-2.5 rounded border border-slate-200 font-mono">
-              Filter aktif saat unduh:{' '}
-              <strong className="text-slate-900">
-                {selectedNode === 'all' ? 'Semua Node (16 Tab)' : `Node ${selectedNode}`}
-              </strong>{' '}
-              •{' '}
-              <strong className="text-slate-900">
-                {hourFilter === '8to17' ? '08:00–17:00 WITA' : 'Semua Jam (24H)'}
-              </strong>
-            </div>
+            <button
+              type="button"
+              disabled={datesLoaded && (!selectedArchiveInfo || selectedArchiveInfo.count === 0)}
+              onClick={handleDownloadArchiveExcel}
+              className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:border-slate-300 disabled:cursor-not-allowed active:scale-95 text-white px-3.5 py-2 rounded-md font-bold text-xs tracking-wide transition-all shadow-sm flex items-center gap-1.5 border border-emerald-700"
+            >
+              {downloadingArchiveExcel ? (
+                <>
+                  <Check className="w-3.5 h-3.5 animate-bounce" />
+                  <span>MENGUNDUH...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>EXCEL ({selectedArchiveDate})</span>
+                </>
+              )}
+            </button>
 
-            <div className="space-y-2">
-              <button
-                type="button"
-                disabled={datesLoaded && (!selectedArchiveInfo || selectedArchiveInfo.count === 0)}
-                onClick={handleDownloadArchiveExcel}
-                className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:border-slate-300 disabled:cursor-not-allowed active:scale-98 text-white px-4 py-2.5 rounded-md font-bold text-xs tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 border border-emerald-700"
-              >
-                {downloadingArchiveExcel ? (
-                  <>
-                    <Check className="w-4 h-4 animate-bounce" />
-                    <span>MENGUNDUH EXCEL {selectedArchiveDate}...</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-4 h-4" />
-                    <span>DOWNLOAD EXCEL ({selectedArchiveDate}).XLSX</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                disabled={datesLoaded && (!selectedArchiveInfo || selectedArchiveInfo.count === 0)}
-                onClick={handleDownloadArchiveCsv}
-                className="w-full bg-white hover:bg-slate-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-blue-700 px-4 py-2 rounded-md font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-2 border border-blue-300"
-              >
-                {downloadingArchiveCsv ? (
-                  <>
-                    <Check className="w-4 h-4 animate-bounce" />
-                    <span>MENGUNDUH CSV {selectedArchiveDate}...</span>
-                  </>
-                ) : (
-                  <>
-                    <FileText className="w-4 h-4" />
-                    <span>DOWNLOAD CSV ({selectedArchiveDate}).CSV</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={datesLoaded && (!selectedArchiveInfo || selectedArchiveInfo.count === 0)}
+              onClick={handleDownloadArchiveCsv}
+              className="bg-white hover:bg-slate-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-blue-700 px-3 py-2 rounded-md font-bold text-xs tracking-wide transition-all flex items-center gap-1.5 border border-blue-300"
+            >
+              {downloadingArchiveCsv ? (
+                <>
+                  <Check className="w-3.5 h-3.5 animate-bounce" />
+                  <span>MENGUNDUH...</span>
+                </>
+              ) : (
+                <>
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>CSV</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
       </div>
