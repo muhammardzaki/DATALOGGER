@@ -1,4 +1,6 @@
 import os
+import sys
+import subprocess
 import glob
 import re
 import csv
@@ -39,6 +41,7 @@ DATA_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "data"))
 LOGS_DIR = os.path.join(DATA_DIR, "logs")
 EXPORTS_DIR = os.path.join(DATA_DIR, "exports")
 DB_PATH = os.path.join(DATA_DIR, "telemetry.db")
+IS_ARCHIVE_CLI = ("--archive-only" in sys.argv)
 
 app = Flask(__name__, static_folder="../frontend/dist", static_url_path="")
 
@@ -349,6 +352,8 @@ def init_db():
     try:
         with DB_LOCK:
             with sqlite3.connect(DB_PATH, timeout=10) as conn:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA synchronous=NORMAL")
                 # 1. Main Telemetry Records Table
                 conn.execute("""
                     CREATE TABLE IF NOT EXISTS telemetry_records (
@@ -1217,9 +1222,10 @@ def serial_listener_worker():
             print(f"[SERIAL] Port error: {e}. Retrying in 2s...", flush=True)
             time.sleep(2)
 
-# Start background serial collector
-serial_thread = threading.Thread(target=serial_listener_worker, daemon=True)
-serial_thread.start()
+# Start background serial collector (skip in --archive-only CLI subprocess)
+if not IS_ARCHIVE_CLI:
+    serial_thread = threading.Thread(target=serial_listener_worker, daemon=True)
+    serial_thread.start()
 
 # --- Query & Export Data Formatting Helpers ---
 
@@ -1230,34 +1236,32 @@ def query_export_records(node="all", hour_filter="8to17", date_filter="all"):
       records: list of [No, Waktu Terima Server, Node, Jam Sensor, Intensitas Cahaya (lx), Tegangan Baterai (V) / Dimmer Power (%)]
       summary: dict(avg_lux, avg_volt, max_lux, max_volt, min_lux, min_volt)
     """
-    with DB_LOCK:
-        with sqlite3.connect(DB_PATH, timeout=10) as conn:
-            conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
-            
-            query = "SELECT id, timestamp, server_time, date, node_id, node_num, sensor_time, lux, voltage, power FROM telemetry_records WHERE 1=1"
-            params = []
-            
-            if node != "all":
-                try:
-                    n_int = int(re.search(r"\d+", str(node)).group(0))
-                    query += " AND node_num = ?"
-                    params.append(n_int)
-                except Exception:
-                    query += " AND node_id = ?"
-                    params.append(str(node))
-                    
-            if date_filter == "today":
-                wita_today = get_wita_now().strftime("%Y-%m-%d")
-                query += " AND date = ?"
-                params.append(wita_today)
-            elif date_filter != "all" and date_filter:
-                query += " AND date = ?"
-                params.append(date_filter)
-                
-            query += " ORDER BY id ASC"
-            cursor.execute(query, params)
-            raw_rows = cursor.fetchall()
+    with sqlite3.connect(DB_PATH, timeout=10) as conn:
+        cursor = conn.cursor()
+
+        query = "SELECT server_time, timestamp, node_id, node_num, sensor_time, lux, voltage, power FROM telemetry_records WHERE 1=1"
+        params = []
+
+        if node != "all":
+            try:
+                n_int = int(re.search(r"\d+", str(node)).group(0))
+                query += " AND node_num = ?"
+                params.append(n_int)
+            except Exception:
+                query += " AND node_id = ?"
+                params.append(str(node))
+
+        if date_filter == "today":
+            wita_today = get_wita_now().strftime("%Y-%m-%d")
+            query += " AND date = ?"
+            params.append(wita_today)
+        elif date_filter != "all" and date_filter:
+            query += " AND date = ?"
+            params.append(date_filter)
+
+        query += " ORDER BY id ASC"
+        cursor.execute(query, params)
+        raw_rows = cursor.fetchall()
 
     formatted_records = []
     lux_values = []
@@ -1265,22 +1269,22 @@ def query_export_records(node="all", hour_filter="8to17", date_filter="all"):
     power_values = []
 
     is_single_dimmer_node = (str(node) in ("11", "12", "ND_11", "ND_12"))
+    dimmer_hr_11 = DIMMER_SAMPLING_CONFIG.get("ND_11", {}).get("hour_limit_enabled", True)
+    dimmer_hr_12 = DIMMER_SAMPLING_CONFIG.get("ND_12", {}).get("hour_limit_enabled", True)
 
-    for r in raw_rows:
-        s_time = r["server_time"]
+    for s_time, r_ts, r_nid, n_num, j_sensor, raw_lux, raw_volt, pwr_val in raw_rows:
         if not s_time:
             try:
-                dt = datetime.fromisoformat(r["timestamp"])
+                dt = datetime.fromisoformat(r_ts)
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=timezone.utc)
                 s_time = dt.astimezone(WITA_TZ).strftime("%Y-%m-%d %H:%M:%S")
             except Exception:
-                s_time = r["timestamp"][:19].replace("T", " ")
+                s_time = r_ts[:19].replace("T", " ")
 
-        n_num = r["node_num"]
         if n_num is None:
             try:
-                n_num = int(re.search(r"\d+", r["node_id"]).group(0))
+                n_num = int(re.search(r"\d+", r_nid).group(0))
             except Exception:
                 n_num = 1
 
@@ -1288,22 +1292,20 @@ def query_export_records(node="all", hour_filter="8to17", date_filter="all"):
         # Enforced if hour_filter == "8to17", or if configured for dimmer nodes 11 & 12
         try:
             hour = int(s_time[11:13])
-            is_dimmer = n_num in (11, 12)
-            dimmer_hour_limit = DIMMER_SAMPLING_CONFIG.get(f"ND_{n_num:02d}", {}).get("hour_limit_enabled", True) if is_dimmer else False
-            if is_dimmer and dimmer_hour_limit and not (8 <= hour <= 17):
+            if n_num == 11 and dimmer_hr_11 and not (8 <= hour <= 17):
+                continue
+            if n_num == 12 and dimmer_hr_12 and not (8 <= hour <= 17):
                 continue
             if hour_filter == "8to17" and not (8 <= hour <= 17):
                 continue
         except Exception:
             pass
 
-        j_sensor = r["sensor_time"]
         if not j_sensor:
             j_sensor = s_time[11:16]
 
-        lux_val = round(float(r["lux"] or 0.0), 2)
-        volt_val = round(float(r["voltage"] or 0.0), 2)
-        pwr_val = r["power"] if ("power" in r.keys() and r["power"] is not None) else None
+        lux_val = round(float(raw_lux or 0.0), 2)
+        volt_val = round(float(raw_volt or 0.0), 2)
 
         if n_num in (11, 12):
             if pwr_val is None:
@@ -1613,14 +1615,19 @@ def archive_previous_days_excel():
                 print(f"[EXCEL ARCHIVE WRITE ERROR] {d_str}: {e}", flush=True)
 
 def daily_excel_archiver_worker():
-    """Background daemon that archives completed days into separate .xlsx files."""
+    """Background daemon that spawns a separate process to archive completed days into .xlsx files without blocking Gunicorn's GIL."""
     time.sleep(5)
+    script_path = os.path.abspath(__file__)
     while True:
-        archive_previous_days_excel()
+        try:
+            subprocess.run([sys.executable, script_path, "--archive-only"], check=False, timeout=600)
+        except Exception as e:
+            print(f"[EXCEL ARCHIVE SUBPROCESS ERROR] {e}", flush=True)
         time.sleep(900)  # Re-check every 15 minutes (catches midnight WITA rollover cleanly)
 
-archiver_thread = threading.Thread(target=daily_excel_archiver_worker, daemon=True)
-archiver_thread.start()
+if not IS_ARCHIVE_CLI:
+    archiver_thread = threading.Thread(target=daily_excel_archiver_worker, daemon=True)
+    archiver_thread.start()
 
 # --- Endpoints ---
 
@@ -2229,11 +2236,10 @@ def get_export_dates():
     today_str = get_wita_now().strftime("%Y-%m-%d")
     dates_list = []
     try:
-        with DB_LOCK:
-            with sqlite3.connect(DB_PATH, timeout=10) as conn:
-                rows = conn.execute(
-                    "SELECT date, COUNT(*) FROM telemetry_records GROUP BY date ORDER BY date DESC"
-                ).fetchall()
+        with sqlite3.connect(DB_PATH, timeout=10) as conn:
+            rows = conn.execute(
+                "SELECT date, COUNT(*) FROM telemetry_records GROUP BY date ORDER BY date DESC"
+            ).fetchall()
         for d_str, cnt in rows:
             if not d_str:
                 continue
@@ -2408,6 +2414,9 @@ def serve_frontend(path):
     })
 
 if __name__ == "__main__":
+    if IS_ARCHIVE_CLI:
+        archive_previous_days_excel()
+        sys.exit(0)
     port = int(os.environ.get("PORT", 5000))
     print(f"Starting 16-CH Lux Meter Backend on port {port} (WITA)...")
     app.run(host="0.0.0.0", port=port, debug=True)
