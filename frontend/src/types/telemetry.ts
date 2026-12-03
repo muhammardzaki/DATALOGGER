@@ -46,6 +46,8 @@ export interface NodeMeta {
   power_pct?: number;
   dimmer_mode?: 'AUTO' | 'MANUAL';
   manual_power?: number;
+  min_lux?: number;
+  max_lux?: number;
   sampling_interval?: string;
   hour_limit_enabled?: boolean;
   last_sampled?: string;
@@ -80,6 +82,8 @@ export interface DimmerNodeState {
   power_pct: number;
   dimmer_mode: 'AUTO' | 'MANUAL';
   manual_power: number;
+  min_lux?: number;
+  max_lux?: number;
   last_seen?: string;
 }
 

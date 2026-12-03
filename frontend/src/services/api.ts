@@ -119,6 +119,8 @@ export async function fetchNodes(): Promise<NodeMeta[]> {
           power_pct: match.power_pct !== undefined ? match.power_pct : localNode.power_pct,
           dimmer_mode: match.dimmer_mode || localNode.dimmer_mode,
           manual_power: match.manual_power !== undefined ? match.manual_power : localNode.manual_power,
+          min_lux: match.min_lux !== undefined ? Number(match.min_lux) : localNode.min_lux,
+          max_lux: match.max_lux !== undefined ? Number(match.max_lux) : localNode.max_lux,
           sampling_interval: (match as any).sampling_interval || localNode.sampling_interval,
           hour_limit_enabled: (match as any).hour_limit_enabled !== undefined ? (match as any).hour_limit_enabled : localNode.hour_limit_enabled,
           last_sampled: (match as any).last_sampled || localNode.last_sampled,
@@ -222,6 +224,52 @@ export async function sendDimmerCommand(
       success: false,
       error: err?.message || 'Network error reaching /api/dimmer/control',
     };
+  }
+}
+
+export async function fetchDimmerLuxRange(): Promise<{
+  success: boolean;
+  config: Record<string, { min_lux: number; max_lux: number }>;
+}> {
+  try {
+    const res = await fetch(`/api/dimmer/lux-range?_t=${Date.now()}`, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+    return await res.json();
+  } catch {
+    return {
+      success: false,
+      config: {
+        ND_11: { min_lux: 10.0, max_lux: 37.5 },
+        ND_12: { min_lux: 11.0, max_lux: 40.3 },
+      },
+    };
+  }
+}
+
+export async function setDimmerLuxRange(
+  target_id: number,
+  min_lux: number,
+  max_lux: number
+): Promise<{
+  success: boolean;
+  message?: string;
+  command?: string;
+  config?: Record<string, { min_lux: number; max_lux: number }>;
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/dimmer/lux-range', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ target_id, min_lux, max_lux }),
+    });
+    return await res.json();
+  } catch (err: any) {
+    console.error('Failed to set dimmer lux range:', err);
+    return { success: false, error: err?.message || 'Gagal mengirim kalibrasi Min/Max Lux' };
   }
 }
 

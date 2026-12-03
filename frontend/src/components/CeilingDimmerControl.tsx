@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Sliders, Sun, Zap, Send, CheckCircle2, AlertCircle, RefreshCw, Clock, Save } from 'lucide-react';
 import type { NodeMeta } from '../types/telemetry';
-import { sendDimmerCommand, fetchDimmerSamplingMode, setDimmerSamplingMode } from '../services/api';
+import { sendDimmerCommand, fetchDimmerSamplingMode, setDimmerSamplingMode, fetchDimmerLuxRange, setDimmerLuxRange } from '../services/api';
 
 interface CeilingDimmerControlProps {
   nodesList: NodeMeta[];
@@ -51,11 +51,23 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
   } | null>(null);
   const [dimmerConfig, setDimmerConfig] = useState<Record<string, { interval: string; hour_limit_enabled: boolean; last_logged_time?: string }>>({});
 
+  // Per-Node Min/Max Lux Calibration States (mode=2 SET_LUX)
+  const [n11MinLux, setN11MinLux] = useState<string>('10.0');
+  const [n11MaxLux, setN11MaxLux] = useState<string>('37.5');
+  const [n12MinLux, setN12MinLux] = useState<string>('11.0');
+  const [n12MaxLux, setN12MaxLux] = useState<string>('40.3');
+  const [savingLuxTarget, setSavingLuxTarget] = useState<null | 11 | 12>(null);
+  const [luxFeedback, setLuxFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+    command?: string;
+  } | null>(null);
+
   // Retrieve current live node metadata for Node 11 and Node 12
   const node11 = nodesList.find((n) => n.id === 'ND_11');
   const node12 = nodesList.find((n) => n.id === 'ND_12');
 
-  // Load initial sampling mode from server
+  // Load initial sampling mode & lux range calibration from server
   useEffect(() => {
     let isMounted = true;
     fetchDimmerSamplingMode().then((res) => {
@@ -68,10 +80,74 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
         }
       }
     });
+    fetchDimmerLuxRange().then((res) => {
+      if (isMounted && res.config) {
+        if (res.config.ND_11) {
+          setN11MinLux(String(res.config.ND_11.min_lux));
+          setN11MaxLux(String(res.config.ND_11.max_lux));
+        }
+        if (res.config.ND_12) {
+          setN12MinLux(String(res.config.ND_12.min_lux));
+          setN12MaxLux(String(res.config.ND_12.max_lux));
+        }
+      }
+    });
     return () => {
       isMounted = false;
     };
   }, []);
+
+  const handleSaveLuxRange = async (tid: 11 | 12) => {
+    const rawMin = tid === 11 ? n11MinLux : n12MinLux;
+    const rawMax = tid === 11 ? n11MaxLux : n12MaxLux;
+    const minVal = parseFloat(rawMin);
+    const maxVal = parseFloat(rawMax);
+
+    if (Number.isNaN(minVal) || Number.isNaN(maxVal) || minVal < 0 || maxVal <= minVal) {
+      setLuxFeedback({
+        type: 'error',
+        message: `Node ${tid}: Min Lux harus >= 0 dan Max Lux harus lebih besar dari Min Lux.`,
+      });
+      return;
+    }
+
+    setSavingLuxTarget(tid);
+    setLuxFeedback(null);
+    try {
+      const res = await setDimmerLuxRange(tid, minVal, maxVal);
+      if (res.success) {
+        setLuxFeedback({
+          type: 'success',
+          message: res.message || `Kalibrasi Lux Node ${tid} disimpan dan dikirim ke ESP32!`,
+          command: res.command,
+        });
+        if (res.config?.ND_11) {
+          setN11MinLux(String(res.config.ND_11.min_lux));
+          setN11MaxLux(String(res.config.ND_11.max_lux));
+        }
+        if (res.config?.ND_12) {
+          setN12MinLux(String(res.config.ND_12.min_lux));
+          setN12MaxLux(String(res.config.ND_12.max_lux));
+        }
+        if (onCommandSuccess) onCommandSuccess();
+      } else {
+        setLuxFeedback({
+          type: 'error',
+          message: res.error || `Gagal menyimpan kalibrasi Lux Node ${tid}.`,
+        });
+      }
+    } catch (err: any) {
+      setLuxFeedback({
+        type: 'error',
+        message: err?.message || 'Koneksi ke backend gateway gagal.',
+      });
+    } finally {
+      setSavingLuxTarget(null);
+      setTimeout(() => {
+        setLuxFeedback((prev) => (prev?.type === 'success' ? null : prev));
+      }, 5000);
+    }
+  };
 
   // Update sampling interval form when target changes
   const handleSelectTarget = (newTarget: 0 | 11 | 12) => {
@@ -237,6 +313,12 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
                   {INTERVAL_OPTIONS.find((o) => o.id === (dimmerConfig['ND_11']?.interval || '1hour'))?.label || 'Per 1 Jam'}
                 </span>
               </div>
+              <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-slate-500">
+                <span>Range Auto Lux:</span>
+                <span className="font-bold text-slate-700">
+                  {(node11?.min_lux ?? Number(n11MinLux)).toFixed(1)} – {(node11?.max_lux ?? Number(n11MaxLux)).toFixed(1)} lx
+                </span>
+              </div>
             </button>
 
             {/* Target Node 12 */}
@@ -290,6 +372,12 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
                   {INTERVAL_OPTIONS.find((o) => o.id === (dimmerConfig['ND_12']?.interval || '1hour'))?.label || 'Per 1 Jam'}
                 </span>
               </div>
+              <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-slate-500">
+                <span>Range Auto Lux:</span>
+                <span className="font-bold text-slate-700">
+                  {(node12?.min_lux ?? Number(n12MinLux)).toFixed(1)} – {(node12?.max_lux ?? Number(n12MaxLux)).toFixed(1)} lx
+                </span>
+              </div>
             </button>
 
             {/* Target All (Both) */}
@@ -340,7 +428,13 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                  Dimmer otomatis menyesuaikan daya berdasar sensor VEML7700 (11.0 lx &rarr; Maks {autoMaxPower}%, 40.3 lx &rarr; 20%).
+                  Dimmer otomatis menyesuaikan daya berdasar sensor VEML7700 (
+                  {targetId === 11
+                    ? `${n11MinLux} lx → Maks ${autoMaxPower}%, ${n11MaxLux} lx → 20%`
+                    : targetId === 12
+                    ? `${n12MinLux} lx → Maks ${autoMaxPower}%, ${n12MaxLux} lx → 20%`
+                    : `Node 11: ${n11MinLux}–${n11MaxLux} lx | Node 12: ${n12MinLux}–${n12MaxLux} lx`}
+                  ).
                 </p>
               </div>
             </button>
@@ -413,7 +507,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Saat gelap (11.0 lx) daya naik hingga 100% • terang (40.3 lx) turun ke 20%.
+                    Saat gelap (Min Lux) daya naik hingga 100% • terang (Max Lux) turun ke 20%.
                   </p>
                 </div>
                 <span className="font-mono text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded shrink-0">
@@ -441,7 +535,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Saat gelap (11.0 lx) daya dibatasi maksimal 80% • terang (40.3 lx) turun ke 20%.
+                    Saat gelap (Min Lux) daya dibatasi maksimal 80% • terang (Max Lux) turun ke 20%.
                   </p>
                 </div>
                 <span className="font-mono text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded shrink-0">
@@ -554,6 +648,206 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
               * Rentang masukan daya lampu diatur penuh dari 0% hingga {MAX_DIMMER_POWER}%.
             </div>
           </div>
+        </div>
+
+        {/* Step 3B: Kalibrasi Min & Max Lux Masing-Masing Node (Node 11 & Node 12) */}
+        <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70 space-y-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-md bg-amber-100 text-amber-800">
+                <Sun className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-slate-800 font-mono uppercase tracking-wider flex items-center gap-2">
+                  Kalibrasi Min &amp; Max Lux Mode Otomatis (Masing-Masing Node)
+                  <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.2 rounded">
+                    MODE 2 (SET_LUX)
+                  </span>
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Atur batas bawah lux (gelap &rarr; daya maksimal) dan batas atas lux (terang &rarr; 20%) secara terpisah untuk Node 11 dan Node 12.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {/* Node 11 Calibration Card */}
+            <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-mono font-bold text-xs text-slate-900">Node 11 (Ceiling 01)</div>
+                  <div className="text-[10px] text-slate-500 font-mono">
+                    Aktif: {Number(n11MinLux || 0).toFixed(2)} – {Number(n11MaxLux || 0).toFixed(2)} lx
+                  </div>
+                </div>
+                <span className="font-mono text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+                  SET_LUX,11,{Number(n11MinLux || 0).toFixed(2)},{Number(n11MaxLux || 0).toFixed(2)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label htmlFor="n11-min-lux" className="block text-[10px] font-mono font-bold text-slate-600 mb-1">
+                    Min Lux (Gelap)
+                  </label>
+                  <div className="flex items-center border border-slate-300 rounded bg-slate-50 overflow-hidden focus-within:border-teal-500 focus-within:ring-1 focus-within:ring-teal-500">
+                    <input
+                      id="n11-min-lux"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={n11MinLux}
+                      onChange={(e) => setN11MinLux(e.target.value)}
+                      className="w-full bg-transparent px-2 py-1.5 text-xs font-mono font-bold text-slate-900 focus:outline-hidden"
+                    />
+                    <span className="px-2 py-1.5 text-[10px] font-mono text-slate-500 bg-slate-100 border-l border-slate-200">
+                      lx
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="n11-max-lux" className="block text-[10px] font-mono font-bold text-slate-600 mb-1">
+                    Max Lux (Terang)
+                  </label>
+                  <div className="flex items-center border border-slate-300 rounded bg-slate-50 overflow-hidden focus-within:border-teal-500 focus-within:ring-1 focus-within:ring-teal-500">
+                    <input
+                      id="n11-max-lux"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={n11MaxLux}
+                      onChange={(e) => setN11MaxLux(e.target.value)}
+                      className="w-full bg-transparent px-2 py-1.5 text-xs font-mono font-bold text-slate-900 focus:outline-hidden"
+                    />
+                    <span className="px-2 py-1.5 text-[10px] font-mono text-slate-500 bg-slate-100 border-l border-slate-200">
+                      lx
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleSaveLuxRange(11)}
+                disabled={savingLuxTarget !== null}
+                className="w-full bg-slate-800 hover:bg-slate-900 active:scale-98 disabled:opacity-50 text-white font-bold py-1.5 px-3 rounded text-xs font-mono flex items-center justify-center gap-1.5 transition-all"
+              >
+                {savingLuxTarget === 11 ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>MENGIRIM NODE 11...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-3.5 h-3.5 text-amber-400" />
+                    <span>SIMPAN &amp; KIRIM NODE 11</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Node 12 Calibration Card */}
+            <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-mono font-bold text-xs text-slate-900">Node 12 (Ceiling 02)</div>
+                  <div className="text-[10px] text-slate-500 font-mono">
+                    Aktif: {Number(n12MinLux || 0).toFixed(2)} – {Number(n12MaxLux || 0).toFixed(2)} lx
+                  </div>
+                </div>
+                <span className="font-mono text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+                  SET_LUX,12,{Number(n12MinLux || 0).toFixed(2)},{Number(n12MaxLux || 0).toFixed(2)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label htmlFor="n12-min-lux" className="block text-[10px] font-mono font-bold text-slate-600 mb-1">
+                    Min Lux (Gelap)
+                  </label>
+                  <div className="flex items-center border border-slate-300 rounded bg-slate-50 overflow-hidden focus-within:border-teal-500 focus-within:ring-1 focus-within:ring-teal-500">
+                    <input
+                      id="n12-min-lux"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={n12MinLux}
+                      onChange={(e) => setN12MinLux(e.target.value)}
+                      className="w-full bg-transparent px-2 py-1.5 text-xs font-mono font-bold text-slate-900 focus:outline-hidden"
+                    />
+                    <span className="px-2 py-1.5 text-[10px] font-mono text-slate-500 bg-slate-100 border-l border-slate-200">
+                      lx
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="n12-max-lux" className="block text-[10px] font-mono font-bold text-slate-600 mb-1">
+                    Max Lux (Terang)
+                  </label>
+                  <div className="flex items-center border border-slate-300 rounded bg-slate-50 overflow-hidden focus-within:border-teal-500 focus-within:ring-1 focus-within:ring-teal-500">
+                    <input
+                      id="n12-max-lux"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={n12MaxLux}
+                      onChange={(e) => setN12MaxLux(e.target.value)}
+                      className="w-full bg-transparent px-2 py-1.5 text-xs font-mono font-bold text-slate-900 focus:outline-hidden"
+                    />
+                    <span className="px-2 py-1.5 text-[10px] font-mono text-slate-500 bg-slate-100 border-l border-slate-200">
+                      lx
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleSaveLuxRange(12)}
+                disabled={savingLuxTarget !== null}
+                className="w-full bg-slate-800 hover:bg-slate-900 active:scale-98 disabled:opacity-50 text-white font-bold py-1.5 px-3 rounded text-xs font-mono flex items-center justify-center gap-1.5 transition-all"
+              >
+                {savingLuxTarget === 12 ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>MENGIRIM NODE 12...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-3.5 h-3.5 text-amber-400" />
+                    <span>SIMPAN &amp; KIRIM NODE 12</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {luxFeedback && (
+            <div
+              className={`p-2.5 rounded-md border flex items-center justify-between gap-2 text-xs ${
+                luxFeedback.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  : 'bg-rose-50 border-rose-300 text-rose-900'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {luxFeedback.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                )}
+                <span className="font-medium">{luxFeedback.message}</span>
+              </div>
+              {luxFeedback.command && (
+                <code className="font-mono text-[10px] bg-emerald-100 px-1.5 py-0.5 rounded">
+                  {luxFeedback.command}
+                </code>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Step 4: Mode & Interval Pengambilan Waktu (Sampling Interval) */}

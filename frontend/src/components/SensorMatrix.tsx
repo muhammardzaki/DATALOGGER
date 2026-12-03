@@ -17,7 +17,7 @@ import {
   Eye,
   EyeOff,
 } from 'lucide-react';
-import { sendDimmerCommand, toggleNodeEnabled } from '../services/api';
+import { sendDimmerCommand, toggleNodeEnabled, setDimmerLuxRange } from '../services/api';
 
 const MAX_DIMMER_POWER = 100;
 
@@ -41,6 +41,9 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
   const [modalMode, setModalMode] = useState<0 | 1>(1);
   const [modalAutoMax, setModalAutoMax] = useState<80 | 100>(100);
   const [modalPower, setModalPower] = useState<number>(MAX_DIMMER_POWER);
+  const [modalMinLux, setModalMinLux] = useState<string>('10.0');
+  const [modalMaxLux, setModalMaxLux] = useState<string>('37.5');
+  const [modalSavingLux, setModalSavingLux] = useState(false);
   const [modalSending, setModalSending] = useState(false);
   const [modalFeedback, setModalFeedback] = useState<string | null>(null);
 
@@ -55,8 +58,39 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
     if (node.id === 'ND_11' || node.id === 'ND_12') {
       setModalMode(node.dimmer_mode === 'AUTO' ? 0 : 1);
       setModalAutoMax(node.dimmer_mode === 'AUTO' && node.manual_power === 80 ? 80 : 100);
+      setModalMinLux(String(node.min_lux ?? (node.id === 'ND_11' ? 10.0 : 11.0)));
+      setModalMaxLux(String(node.max_lux ?? (node.id === 'ND_11' ? 37.5 : 40.3)));
       const initPwr = node.manual_power ?? node.power_pct ?? MAX_DIMMER_POWER;
       updateModalPower(initPwr);
+    }
+  };
+
+  const handleSaveModalLuxRange = async () => {
+    if (!inspectedNode) return;
+    const minVal = parseFloat(modalMinLux);
+    const maxVal = parseFloat(modalMaxLux);
+    if (Number.isNaN(minVal) || Number.isNaN(maxVal) || minVal < 0 || maxVal <= minVal) {
+      setModalFeedback('Error: Min Lux harus >= 0 dan Max Lux > Min Lux');
+      return;
+    }
+    setModalSavingLux(true);
+    setModalFeedback(null);
+    try {
+      const res = await setDimmerLuxRange(inspectedNode.channelNum, minVal, maxVal);
+      if (res.success) {
+        setModalFeedback(`Kalibrasi Lux terkirim: ${res.command}`);
+        setInspectedNode((prev) =>
+          prev ? { ...prev, min_lux: minVal, max_lux: maxVal } : null
+        );
+        if (onCommandSuccess) onCommandSuccess();
+      } else {
+        setModalFeedback(`Error: ${res.error || 'Gagal menyimpan kalibrasi Lux'}`);
+      }
+    } catch (err: any) {
+      setModalFeedback(`Error: ${err?.message || 'Gagal menyimpan kalibrasi Lux'}`);
+    } finally {
+      setModalSavingLux(false);
+      setTimeout(() => setModalFeedback(null), 4000);
     }
   };
 
@@ -496,10 +530,18 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                   </span>
                 </div>
                 {(inspectedNode.id === 'ND_11' || inspectedNode.id === 'ND_12') && (
-                  <div className="flex justify-between">
-                    <span className="text-on-surface-variant">Output AC Dimmer Power:</span>
-                    <span className="font-bold text-teal-700">{inspectedNode.power_pct ?? 20}%</span>
-                  </div>
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-on-surface-variant">Output AC Dimmer Power:</span>
+                      <span className="font-bold text-teal-700">{inspectedNode.power_pct ?? 20}%</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-on-surface-variant">Rentang Auto Lux:</span>
+                      <span className="font-bold text-amber-700">
+                        {(inspectedNode.min_lux ?? (inspectedNode.id === 'ND_11' ? 10.0 : 11.0)).toFixed(1)} – {(inspectedNode.max_lux ?? (inspectedNode.id === 'ND_11' ? 37.5 : 40.3)).toFixed(1)} lx
+                      </span>
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -691,6 +733,56 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                         {p.label}
                       </button>
                     ))}
+                  </div>
+
+                  {/* Per-node Min/Max Lux Calibration (Mode 2) */}
+                  <div className="bg-slate-950/70 border border-slate-700/80 rounded p-2.5 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] font-mono">
+                      <span className="text-amber-300 font-bold uppercase">
+                        Kalibrasi Min / Max Lux (Mode 2)
+                      </span>
+                      <span className="text-slate-400">
+                        SET_LUX,{inspectedNode.channelNum}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+                      <div>
+                        <label htmlFor="modal-min-lux" className="block text-[10px] text-slate-400 mb-0.5">
+                          Min Lux (lx)
+                        </label>
+                        <input
+                          id="modal-min-lux"
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          value={modalMinLux}
+                          onChange={(e) => setModalMinLux(e.target.value)}
+                          className="w-full bg-slate-900 border border-slate-700 px-2 py-1 rounded text-amber-300 font-bold text-xs focus:outline-hidden focus:border-amber-400"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="modal-max-lux" className="block text-[10px] text-slate-400 mb-0.5">
+                          Max Lux (lx)
+                        </label>
+                        <input
+                          id="modal-max-lux"
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          value={modalMaxLux}
+                          onChange={(e) => setModalMaxLux(e.target.value)}
+                          className="w-full bg-slate-900 border border-slate-700 px-2 py-1 rounded text-amber-300 font-bold text-xs focus:outline-hidden focus:border-amber-400"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveModalLuxRange}
+                      disabled={modalSavingLux}
+                      className="w-full bg-amber-600 hover:bg-amber-500 active:scale-98 text-white py-1 rounded font-bold text-[11px] font-mono transition-all disabled:opacity-50"
+                    >
+                      {modalSavingLux ? 'MENYIMPAN MIN/MAX LUX...' : 'SIMPAN MIN/MAX LUX (MODE 2)'}
+                    </button>
                   </div>
 
                   {modalFeedback && (

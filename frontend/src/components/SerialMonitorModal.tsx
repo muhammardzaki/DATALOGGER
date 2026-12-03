@@ -152,6 +152,8 @@ export const SerialMonitorModal: React.FC<SerialMonitorModalProps> = ({ isOpen, 
               { label: 'CMD,11,1,100', val: 'CMD,11,1,100' },
               { label: 'CMD,11,0,100 (Auto 100%)', val: 'CMD,11,0,100' },
               { label: 'CMD,11,0,80 (Auto 80%)', val: 'CMD,11,0,80' },
+              { label: 'SET_LUX,11,10.00,37.50', val: 'SET_LUX,11,10.00,37.50' },
+              { label: 'SET_LUX,12,11.00,40.30', val: 'SET_LUX,12,11.00,40.30' },
             ].map((cmd) => (
               <button
                 key={cmd.val}

@@ -72,8 +72,8 @@ NODES_METADATA = [
     {"id": "ND_09", "name": "Indoor Node 09", "sensor": "VEML7700", "type": "indoor", "power": "battery", "voltage": 0.0, "rssi": -60, "status": "UNAVAILABLE", "enabled": True, "color": "#0284c7", "current_lux": 0.0, "last_seen": None},
     {"id": "ND_10", "name": "Indoor Node 10", "sensor": "VEML7700", "type": "indoor", "power": "battery", "voltage": 0.0, "rssi": -64, "status": "UNAVAILABLE", "enabled": True, "color": "#1d4ed8", "current_lux": 0.0, "last_seen": None},
     # Node 11-12: Ceiling Grid Dimmer VEML7700, Mains 5V, Neutral Colors
-    {"id": "ND_11", "name": "Ceiling Node 01", "sensor": "VEML7700", "type": "ceiling", "power": "mains", "voltage": 0.0, "power_pct": 20, "dimmer_mode": "AUTO", "manual_power": 20, "rssi": -58, "status": "UNAVAILABLE", "enabled": True, "color": "#0d9488", "current_lux": 0.0, "last_seen": None},
-    {"id": "ND_12", "name": "Ceiling Node 02", "sensor": "VEML7700", "type": "ceiling", "power": "mains", "voltage": 0.0, "power_pct": 20, "dimmer_mode": "AUTO", "manual_power": 20, "rssi": -61, "status": "UNAVAILABLE", "enabled": True, "color": "#14b8a6", "current_lux": 0.0, "last_seen": None},
+    {"id": "ND_11", "name": "Ceiling Node 01", "sensor": "VEML7700", "type": "ceiling", "power": "mains", "voltage": 0.0, "power_pct": 20, "dimmer_mode": "AUTO", "manual_power": 100, "min_lux": 10.0, "max_lux": 37.5, "rssi": -58, "status": "UNAVAILABLE", "enabled": True, "color": "#0d9488", "current_lux": 0.0, "last_seen": None},
+    {"id": "ND_12", "name": "Ceiling Node 02", "sensor": "VEML7700", "type": "ceiling", "power": "mains", "voltage": 0.0, "power_pct": 20, "dimmer_mode": "AUTO", "manual_power": 100, "min_lux": 11.0, "max_lux": 40.3, "rssi": -61, "status": "UNAVAILABLE", "enabled": True, "color": "#14b8a6", "current_lux": 0.0, "last_seen": None},
     # Node 13-16: Outdoor Ambient SEN0390, Mains 5V, Warm Colors
     {"id": "ND_13", "name": "Outdoor Node 01", "sensor": "SEN0390", "type": "outdoor", "power": "mains", "voltage": 0.0, "rssi": -59, "status": "UNAVAILABLE", "enabled": True, "color": "#fb923c", "current_lux": 0.0, "last_seen": None},
     {"id": "ND_14", "name": "Outdoor Node 02", "sensor": "SEN0390", "type": "outdoor", "power": "mains", "voltage": 0.0, "rssi": -67, "status": "UNAVAILABLE", "enabled": True, "color": "#f97316", "current_lux": 0.0, "last_seen": None},
@@ -102,6 +102,23 @@ DIMMER_SAMPLING_CONFIG = {
     }
 }
 DIMMER_LOGGED_BUCKETS_SET = set()  # set of (node_id, bucket_key) to guarantee chosen interval
+
+# Per-node AUTO Lux calibration thresholds for Node 11 & Node 12 (mode=2 SET_LUX)
+DIMMER_LUX_CONFIG = {
+    "ND_11": {"min_lux": 10.0, "max_lux": 37.5},
+    "ND_12": {"min_lux": 11.0, "max_lux": 40.3},
+}
+
+def compute_dimmer_auto_power(node_id: str, lux_val: float, max_pwr: int = 100) -> int:
+    cfg = DIMMER_LUX_CONFIG.get(node_id, {"min_lux": 10.0, "max_lux": 37.5})
+    min_lx = float(cfg.get("min_lux", 10.0))
+    max_lx = float(cfg.get("max_lux", 37.5))
+    if max_lx <= min_lx:
+        max_lx = min_lx + 1.0
+    c_lux = max(min_lx, min(max_lx, float(lux_val)))
+    rasio = (c_lux - min_lx) / (max_lx - min_lx)
+    hasil = max_pwr - (rasio * (max_pwr - 20))
+    return max(20, min(max_pwr, int(round(hasil))))
 
 def get_sampling_bucket_key(node_id: str, dt: datetime, interval_mode: str):
     """
@@ -499,6 +516,18 @@ def init_db():
                 for did in ("ND_11", "ND_12"):
                     conn.execute("INSERT OR IGNORE INTO dimmer_sampling_config (node_id, interval_mode, hour_limit_enabled, updated_at) VALUES (?, '1hour', 1, datetime('now'))", (did,))
 
+                # 5b. Dimmer Lux Range Calibration Table (per-node min_lux & max_lux for Node 11 & 12)
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS dimmer_lux_config (
+                        node_id TEXT PRIMARY KEY,
+                        min_lux REAL NOT NULL,
+                        max_lux REAL NOT NULL,
+                        updated_at TEXT
+                    )
+                """)
+                conn.execute("INSERT OR IGNORE INTO dimmer_lux_config (node_id, min_lux, max_lux, updated_at) VALUES ('ND_11', 10.0, 37.5, datetime('now'))")
+                conn.execute("INSERT OR IGNORE INTO dimmer_lux_config (node_id, min_lux, max_lux, updated_at) VALUES ('ND_12', 11.0, 40.3, datetime('now'))")
+
                 # 6. System Config Table (e.g. logger interval, global settings)
                 conn.execute("""
                     CREATE TABLE IF NOT EXISTS system_config (
@@ -671,6 +700,16 @@ def load_persisted_state():
                 except Exception as e:
                     print(f"[DIMMER CONFIG LOAD ERROR] {e}", flush=True)
 
+                # Load dimmer_lux_config
+                try:
+                    cursor.execute("SELECT node_id, min_lux, max_lux FROM dimmer_lux_config")
+                    for n_id, min_lx, max_lx in cursor.fetchall():
+                        if n_id in DIMMER_LUX_CONFIG and max_lx > min_lx:
+                            DIMMER_LUX_CONFIG[n_id]["min_lux"] = round(float(min_lx), 2)
+                            DIMMER_LUX_CONFIG[n_id]["max_lux"] = round(float(max_lx), 2)
+                except Exception as e:
+                    print(f"[DIMMER LUX CONFIG LOAD ERROR] {e}", flush=True)
+
                 # Load system_config (e.g. logger_interval_minutes)
                 try:
                     cursor.execute("SELECT value FROM system_config WHERE key = 'logger_interval_minutes'")
@@ -701,7 +740,7 @@ def load_persisted_state():
                             pass
 
         with LIVE_STATE_LOCK:
-            # Apply enabled states first
+            # Apply enabled states & dimmer lux calibration first
             for nm in NODES_METADATA:
                 if nm["id"] in config_map:
                     nm["enabled"] = config_map[nm["id"]]
@@ -709,6 +748,9 @@ def load_persisted_state():
                     nm["enabled"] = True
                 if not nm["enabled"]:
                     nm["status"] = "DISABLED"
+                if nm["id"] in DIMMER_LUX_CONFIG:
+                    nm["min_lux"] = DIMMER_LUX_CONFIG[nm["id"]]["min_lux"]
+                    nm["max_lux"] = DIMMER_LUX_CONFIG[nm["id"]]["max_lux"]
 
             for node_id, lux, volt, last_seen, last_seen_iso, status, power_val, d_mode, m_power in rows:
                 LATEST_CHANNEL_VALUES[node_id] = lux
@@ -941,8 +983,8 @@ def parse_incoming_serial_line(line: str):
             SERIAL_DIAGNOSTICS["last_packet_time"] = now_iso
         return
 
-    # Check for Master ESP status or command feedback (ACK_DIMMER, ACK_INTERVAL, ACK_POLL, etc.)
-    if any(line.startswith(prefix) for prefix in ("ACK_DIMMER:", "ACK_INTERVAL:", "ACK_POLL:", "CMD_SENT", "CMD_ERR", "MASTER_READY", "ERR:")):
+    # Check for Master ESP status or command feedback (ACK_DIMMER, ACK_LUX, ACK_INTERVAL, ACK_POLL, etc.)
+    if any(line.startswith(prefix) for prefix in ("ACK_DIMMER:", "ACK_LUX:", "ACK_INTERVAL:", "ACK_POLL:", "CMD_SENT", "CMD_ERR", "MASTER_READY", "ERR:")):
         with LIVE_STATE_LOCK:
             SERIAL_DIAGNOSTICS["last_packet_raw"] = line
             SERIAL_DIAGNOSTICS["last_packet_time"] = now_iso
@@ -953,6 +995,11 @@ def parse_incoming_serial_line(line: str):
             def _sync_on_boot():
                 time.sleep(1.2)
                 send_serial_command(f"SET_INT,{LOGGER_ACTIVE_INTERVAL}")
+                for tid in (11, 12):
+                    time.sleep(0.35)
+                    cfg = DIMMER_LUX_CONFIG.get(f"ND_{tid:02d}")
+                    if cfg:
+                        send_serial_command(f"SET_LUX,{tid},{cfg['min_lux']:.2f},{cfg['max_lux']:.2f}")
             threading.Thread(target=_sync_on_boot, daemon=True).start()
         return
 
@@ -1033,15 +1080,11 @@ def parse_incoming_serial_line(line: str):
                     volt_val = round(volt_val, 2) if volt_val is not None else 0.0
 
                     # If Node 11 or 12 and power was not explicitly in packet,
-                    # calculate it from lux using the exact Arduino formula:
-                    # targetPower = map(constrainedLux, 10.0, 500.0, 100, 20);
+                    # calculate it from lux using the node's active min_lux/max_lux calibration
                     if node_num in (11, 12):
                         if power_val is None:
-                            c_lux = max(10.0, min(500.0, lux_val))
-                            power_val = int(round(100 - ((c_lux - 10.0) / 490.0) * 80.0))
-                        # Karena 80% - 100% di dimmer tidak ada beda signifikan, ubah 80 ke 100%
-                        if 80 <= power_val <= 100:
-                            power_val = 100
+                            power_val = compute_dimmer_auto_power(ch_key, lux_val)
+                        power_val = max(0, min(100, power_val))
 
                     is_enabled = True
                     for nm in NODES_METADATA:
@@ -1120,8 +1163,7 @@ def parse_incoming_serial_line(line: str):
                     except Exception:
                         pass
             if power_val is None:
-                c_lux = max(10.0, min(500.0, lux_val))
-                power_val = int(round(100 - ((c_lux - 10.0) / 490.0) * 80.0))
+                power_val = compute_dimmer_auto_power(ch_key, lux_val)
             power_val = max(0, min(100, power_val))
         else:
             volt_val = round(float(kv_match.group(3)), 2) if kv_match.group(3) else 0.0
@@ -1309,8 +1351,7 @@ def query_export_records(node="all", hour_filter="8to17", date_filter="all"):
 
         if n_num in (11, 12):
             if pwr_val is None:
-                c_lux = max(10.0, min(500.0, lux_val))
-                pwr_val = int(round(100 - ((c_lux - 10.0) / 490.0) * 80.0))
+                pwr_val = compute_dimmer_auto_power(f"ND_{n_num:02d}", lux_val)
             pwr_val = max(0, min(100, pwr_val))
             col6_display = f"{pwr_val}%"
             power_values.append(pwr_val)
@@ -1659,9 +1700,12 @@ def get_nodes():
                 entry["status"] = "ONLINE"
             if nm["id"] in ("ND_11", "ND_12"):
                 cfg = DIMMER_SAMPLING_CONFIG.get(nm["id"], {})
+                lux_cfg = DIMMER_LUX_CONFIG.get(nm["id"], {})
                 entry["sampling_interval"] = cfg.get("interval", "1hour")
                 entry["hour_limit_enabled"] = cfg.get("hour_limit_enabled", True)
                 entry["last_sampled"] = cfg.get("last_logged_time")
+                entry["min_lux"] = lux_cfg.get("min_lux", nm.get("min_lux", 10.0))
+                entry["max_lux"] = lux_cfg.get("max_lux", nm.get("max_lux", 37.5))
             res.append(entry)
         return jsonify(res)
 
@@ -1860,6 +1904,7 @@ def get_dimmer_state():
             nm = next((n for n in NODES_METADATA if n["id"] == ch_key), None)
             if nm:
                 cfg = DIMMER_SAMPLING_CONFIG.get(ch_key, {})
+                lux_cfg = DIMMER_LUX_CONFIG.get(ch_key, {})
                 res["dimmers"][ch_key] = {
                     "id": ch_key,
                     "node_num": tid,
@@ -1868,13 +1913,108 @@ def get_dimmer_state():
                     "lux": nm.get("current_lux", 0.0),
                     "power_pct": nm.get("power_pct", 20),
                     "dimmer_mode": nm.get("dimmer_mode", "AUTO"),
-                    "manual_power": nm.get("manual_power", 20),
+                    "manual_power": nm.get("manual_power", 100),
+                    "min_lux": lux_cfg.get("min_lux", 10.0 if tid == 11 else 11.0),
+                    "max_lux": lux_cfg.get("max_lux", 37.5 if tid == 11 else 40.3),
                     "last_seen": nm.get("last_seen"),
                     "sampling_interval": cfg.get("interval", "1hour"),
                     "hour_limit_enabled": cfg.get("hour_limit_enabled", True),
                     "last_sampled": cfg.get("last_logged_time")
                 }
         return jsonify(res)
+
+@app.route("/api/dimmer/lux-range", methods=["GET"])
+def get_dimmer_lux_range():
+    """Returns active min_lux and max_lux calibration for Node 11 and Node 12."""
+    with LIVE_STATE_LOCK:
+        return jsonify({
+            "success": True,
+            "config": {
+                "ND_11": dict(DIMMER_LUX_CONFIG.get("ND_11", {"min_lux": 10.0, "max_lux": 37.5})),
+                "ND_12": dict(DIMMER_LUX_CONFIG.get("ND_12", {"min_lux": 11.0, "max_lux": 40.3})),
+            }
+        })
+
+@app.route("/api/dimmer/lux-range", methods=["POST"])
+def set_dimmer_lux_range():
+    """
+    Updates minLuxActive & maxLuxActive on Node 11, Node 12, or Both (0) via mode=2 (SET_LUX).
+    Serial format: SET_LUX,<target_id>,<min_lux>,<max_lux>
+    """
+    req_data = request.get_json(force=True, silent=True) or {}
+
+    raw_target = req_data.get("target_id")
+    if raw_target is None:
+        raw_target = req_data.get("id") or req_data.get("node") or 0
+    try:
+        if str(raw_target).lower() in ("all", "both", "*", "0"):
+            target_id = 0
+        else:
+            num_match = re.search(r"\d+", str(raw_target))
+            target_id = int(num_match.group(0)) if num_match else 0
+    except Exception:
+        target_id = 0
+
+    if target_id not in (0, 11, 12):
+        return jsonify({"success": False, "error": f"Invalid target_id: {target_id}. Must be 11, 12, or 0."}), 400
+
+    try:
+        min_lux = round(float(req_data.get("min_lux")), 2)
+        max_lux = round(float(req_data.get("max_lux")), 2)
+    except Exception:
+        return jsonify({"success": False, "error": "min_lux dan max_lux harus berupa angka valid."}), 400
+
+    if min_lux < 0 or max_lux <= min_lux or max_lux > 150000:
+        return jsonify({
+            "success": False,
+            "error": "Nilai tidak valid: min_lux harus >= 0 dan max_lux harus lebih besar dari min_lux."
+        }), 400
+
+    cmd = f"SET_LUX,{target_id},{min_lux:.2f},{max_lux:.2f}"
+    success, msg = send_serial_command(cmd)
+
+    targets = [11, 12] if target_id == 0 else [target_id]
+    with LIVE_STATE_LOCK:
+        for tid in targets:
+            ch_key = f"ND_{tid:02d}"
+            DIMMER_LUX_CONFIG[ch_key] = {"min_lux": min_lux, "max_lux": max_lux}
+            for nm in NODES_METADATA:
+                if nm["id"] == ch_key:
+                    nm["min_lux"] = min_lux
+                    nm["max_lux"] = max_lux
+
+    try:
+        with DB_LOCK:
+            with sqlite3.connect(DB_PATH, timeout=10) as conn:
+                for tid in targets:
+                    ch_key = f"ND_{tid:02d}"
+                    conn.execute("""
+                        INSERT INTO dimmer_lux_config (node_id, min_lux, max_lux, updated_at)
+                        VALUES (?, ?, ?, datetime('now'))
+                        ON CONFLICT(node_id) DO UPDATE SET
+                            min_lux = excluded.min_lux,
+                            max_lux = excluded.max_lux,
+                            updated_at = excluded.updated_at
+                    """, (ch_key, min_lux, max_lux))
+                conn.commit()
+    except Exception as e:
+        print(f"[DIMMER LUX DB SAVE ERROR] {e}", flush=True)
+
+    target_label = "Semua Dimmer (11 & 12)" if target_id == 0 else f"Node {target_id}"
+    return jsonify({
+        "success": True,
+        "serial_sent": success,
+        "message": f"Kalibrasi Lux {target_label} diatur ke {min_lux:.2f} – {max_lux:.2f} lx ({cmd})",
+        "command": cmd,
+        "target_id": target_id,
+        "min_lux": min_lux,
+        "max_lux": max_lux,
+        "config": {
+            "ND_11": dict(DIMMER_LUX_CONFIG.get("ND_11", {"min_lux": 10.0, "max_lux": 37.5})),
+            "ND_12": dict(DIMMER_LUX_CONFIG.get("ND_12", {"min_lux": 11.0, "max_lux": 40.3})),
+        },
+        "timestamp": get_wita_now().isoformat()
+    })
 
 @app.route("/api/dimmer/sampling-mode", methods=["GET"])
 def get_dimmer_sampling_mode():
