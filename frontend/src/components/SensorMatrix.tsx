@@ -39,6 +39,7 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
   const [togglingNodeId, setTogglingNodeId] = useState<string | null>(null);
   const [inspectedNode, setInspectedNode] = useState<NodeMeta | null>(null);
   const [modalMode, setModalMode] = useState<0 | 1>(1);
+  const [modalAutoMax, setModalAutoMax] = useState<80 | 100>(100);
   const [modalPower, setModalPower] = useState<number>(MAX_DIMMER_POWER);
   const [modalSending, setModalSending] = useState(false);
   const [modalFeedback, setModalFeedback] = useState<string | null>(null);
@@ -53,6 +54,7 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
     setModalFeedback(null);
     if (node.id === 'ND_11' || node.id === 'ND_12') {
       setModalMode(node.dimmer_mode === 'AUTO' ? 0 : 1);
+      setModalAutoMax(node.dimmer_mode === 'AUTO' && node.manual_power === 80 ? 80 : 100);
       const initPwr = node.manual_power ?? node.power_pct ?? MAX_DIMMER_POWER;
       updateModalPower(initPwr);
     }
@@ -86,7 +88,7 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
     setModalSending(true);
     setModalFeedback(null);
     const targetId = inspectedNode.channelNum; // 11 or 12
-    const pwrToSend = modalMode === 0 ? 0 : modalPower;
+    const pwrToSend = modalMode === 0 ? modalAutoMax : modalPower;
     try {
       const res = await sendDimmerCommand(targetId, modalMode, pwrToSend);
       if (res.success) {
@@ -344,7 +346,9 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                           ? 'bg-amber-100 text-amber-800'
                           : 'bg-teal-100 text-teal-800'
                       }`}>
-                        {node.dimmer_mode || 'AUTO'}
+                        {node.dimmer_mode === 'MANUAL'
+                          ? 'MANUAL'
+                          : `AUTO ${node.manual_power === 80 ? '80%' : '100%'}`}
                       </span>
                     </>
                   ) : node.power === 'battery' ? (
@@ -549,7 +553,7 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                       KONTROL DAYA LAMPU (CMD)
                     </span>
                     <span className="font-mono text-[10px] text-teal-300 bg-teal-950 px-1.5 py-0.5 rounded border border-teal-800">
-                      CMD,{inspectedNode.channelNum},{modalMode},{modalMode === 0 ? 0 : modalPower}
+                      CMD,{inspectedNode.channelNum},{modalMode},{modalMode === 0 ? modalAutoMax : modalPower}
                     </span>
                   </div>
 
@@ -580,6 +584,39 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                       <span>MANUAL (Web)</span>
                     </button>
                   </div>
+
+                  {/* AUTO Mode Max Power Range Selection (20-100% vs 20-80%) */}
+                  {modalMode === 0 && (
+                    <div className="bg-slate-950/70 border border-emerald-800/60 rounded p-2.5 space-y-1.5">
+                      <div className="text-[10px] font-mono text-emerald-300 font-bold uppercase">
+                        Batas Maksimal Mode Otomatis (11.0–40.3 lx):
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                        <button
+                          type="button"
+                          onClick={() => setModalAutoMax(100)}
+                          className={`py-1.5 px-2 rounded border font-bold transition-all ${
+                            modalAutoMax === 100
+                              ? 'bg-emerald-600 text-white border-emerald-400'
+                              : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'
+                          }`}
+                        >
+                          Maks 100% (20–100%)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModalAutoMax(80)}
+                          className={`py-1.5 px-2 rounded border font-bold transition-all ${
+                            modalAutoMax === 80
+                              ? 'bg-teal-600 text-white border-teal-400'
+                              : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'
+                          }`}
+                        >
+                          Maks 80% (20–80%)
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Power Slider & Direct Input */}
                   <div className="space-y-1.5 pt-1">

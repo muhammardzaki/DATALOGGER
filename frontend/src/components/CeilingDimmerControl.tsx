@@ -26,6 +26,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
 }) => {
   const [targetId, setTargetId] = useState<0 | 11 | 12>(11);
   const [mode, setMode] = useState<0 | 1>(1); // 0 = AUTO, 1 = MANUAL
+  const [autoMaxPower, setAutoMaxPower] = useState<80 | 100>(100); // Saat AUTO: 100 (20-100%) atau 80 (20-80%)
   const [power, setPower] = useState<number>(MAX_DIMMER_POWER);
   const [isSending, setIsSending] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -85,13 +86,14 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
   const handleSend = async () => {
     setIsSending(true);
     setFeedback(null);
+    const cmdPower = mode === 0 ? autoMaxPower : power;
     try {
-      const res = await sendDimmerCommand(targetId, mode, mode === 0 ? 0 : power);
+      const res = await sendDimmerCommand(targetId, mode, cmdPower);
       if (res.success) {
         setFeedback({
           type: 'success',
           message: `Perintah berhasil dikirim ke Master ESP32 via ESP-NOW!`,
-          command: res.command || `CMD,${targetId},${mode},${mode === 0 ? 0 : power}`,
+          command: res.command || `CMD,${targetId},${mode},${cmdPower}`,
         });
         if (onCommandSuccess) onCommandSuccess();
       } else {
@@ -146,7 +148,8 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
     }
   };
 
-  const commandPreview = `CMD,${targetId},${mode},${mode === 0 ? 0 : power}`;
+  const effectiveCommandPower = mode === 0 ? autoMaxPower : power;
+  const commandPreview = `CMD,${targetId},${mode},${effectiveCommandPower}`;
 
   return (
     <div className="bg-surface-container-lowest rounded-lg shadow-sm border border-outline-variant/30 overflow-hidden font-sans">
@@ -189,6 +192,12 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
               onClick={() => {
                 handleSelectTarget(11);
                 if (node11?.power_pct !== undefined) handlePowerChange(node11.power_pct);
+                if (node11?.dimmer_mode === 'AUTO') {
+                  setMode(0);
+                  setAutoMaxPower(node11.manual_power === 80 ? 80 : 100);
+                } else if (node11?.dimmer_mode === 'MANUAL') {
+                  setMode(1);
+                }
               }}
               className={`p-3 rounded-lg border text-left transition-all relative ${
                 targetId === 11
@@ -198,7 +207,18 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono font-bold text-xs text-slate-900">Node 11 (Ceiling 01)</span>
-                <span className={`w-2 h-2 rounded-full ${node11?.status === 'ONLINE' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-mono text-[9px] font-bold px-1.5 py-0.2 rounded ${
+                    node11?.dimmer_mode === 'MANUAL'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}>
+                    {node11?.dimmer_mode === 'MANUAL'
+                      ? 'MANUAL'
+                      : `AUTO 20-${node11?.manual_power === 80 ? 80 : 100}%`}
+                  </span>
+                  <span className={`w-2 h-2 rounded-full ${node11?.status === 'ONLINE' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                </div>
               </div>
               <div className="mt-2 flex items-baseline justify-between font-mono text-[11px]">
                 <span className="text-slate-500">
@@ -225,6 +245,12 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
               onClick={() => {
                 handleSelectTarget(12);
                 if (node12?.power_pct !== undefined) handlePowerChange(node12.power_pct);
+                if (node12?.dimmer_mode === 'AUTO') {
+                  setMode(0);
+                  setAutoMaxPower(node12.manual_power === 80 ? 80 : 100);
+                } else if (node12?.dimmer_mode === 'MANUAL') {
+                  setMode(1);
+                }
               }}
               className={`p-3 rounded-lg border text-left transition-all relative ${
                 targetId === 12
@@ -234,7 +260,18 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono font-bold text-xs text-slate-900">Node 12 (Ceiling 02)</span>
-                <span className={`w-2 h-2 rounded-full ${node12?.status === 'ONLINE' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-mono text-[9px] font-bold px-1.5 py-0.2 rounded ${
+                    node12?.dimmer_mode === 'MANUAL'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}>
+                    {node12?.dimmer_mode === 'MANUAL'
+                      ? 'MANUAL'
+                      : `AUTO 20-${node12?.manual_power === 80 ? 80 : 100}%`}
+                  </span>
+                  <span className={`w-2 h-2 rounded-full ${node12?.status === 'ONLINE' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                </div>
               </div>
               <div className="mt-2 flex items-baseline justify-between font-mono text-[11px]">
                 <span className="text-slate-500">
@@ -303,7 +340,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                  Dimmer otomatis menyesuaikan intensitas cahaya berdasarkan sensor VEML7700 (10 lx &rarr; 100%, 500 lx &rarr; 20%).
+                  Dimmer otomatis menyesuaikan daya berdasar sensor VEML7700 (11.0 lx &rarr; Maks {autoMaxPower}%, 40.3 lx &rarr; 20%).
                 </p>
               </div>
             </button>
@@ -333,6 +370,85 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
                 </p>
               </div>
             </button>
+          </div>
+
+          {/* Sub-selection for AUTO Mode Max Power (100% vs 80%) */}
+          <div className={`mt-3 p-3.5 rounded-lg border transition-all ${
+            mode === 0
+              ? 'bg-emerald-50/60 border-emerald-300'
+              : 'bg-slate-50/60 border-slate-200 opacity-75'
+          }`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
+              <div>
+                <span className="text-xs font-bold text-slate-800 font-mono uppercase tracking-wider">
+                  Pilih Batas Maksimal Lampu Mode Otomatis (AUTO Range)
+                </span>
+                <p className="text-[11px] text-slate-500">
+                  Sesuai firmware Dimmer ESP32: pilih batas atas 100% (20–100%) atau 80% (20–80%).
+                </p>
+              </div>
+              <span className="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-emerald-200 text-emerald-800 font-bold self-start sm:self-auto">
+                MIN_POWER: 20% | MAX: {autoMaxPower}%
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode(0);
+                  setAutoMaxPower(100);
+                }}
+                className={`p-3 rounded-lg border text-left transition-all flex items-center justify-between gap-2 ${
+                  mode === 0 && autoMaxPower === 100
+                    ? 'border-emerald-600 bg-white ring-2 ring-emerald-500/25 shadow-xs'
+                    : 'border-slate-200 bg-white/80 hover:border-emerald-300'
+                }`}
+              >
+                <div>
+                  <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
+                    <span>Otomatis Maksimal 100%</span>
+                    <span className="font-mono text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded">
+                      20% – 100%
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Saat gelap (11.0 lx) daya naik hingga 100% • terang (40.3 lx) turun ke 20%.
+                  </p>
+                </div>
+                <span className="font-mono text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded shrink-0">
+                  CMD,...,0,100
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMode(0);
+                  setAutoMaxPower(80);
+                }}
+                className={`p-3 rounded-lg border text-left transition-all flex items-center justify-between gap-2 ${
+                  mode === 0 && autoMaxPower === 80
+                    ? 'border-emerald-600 bg-white ring-2 ring-emerald-500/25 shadow-xs'
+                    : 'border-slate-200 bg-white/80 hover:border-emerald-300'
+                }`}
+              >
+                <div>
+                  <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
+                    <span>Otomatis Maksimal 80%</span>
+                    <span className="font-mono text-[10px] bg-teal-100 text-teal-800 px-1.5 py-0.2 rounded">
+                      20% – 80%
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Saat gelap (11.0 lx) daya dibatasi maksimal 80% • terang (40.3 lx) turun ke 20%.
+                  </p>
+                </div>
+                <span className="font-mono text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded shrink-0">
+                  CMD,...,0,80
+                </span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -581,10 +697,10 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
           <div className="text-xs text-slate-500 font-mono">
             Target: <strong className="text-slate-800">{targetId === 0 ? 'Semua Dimmer (11 & 12)' : `Node ${targetId}`}</strong> | Mode:{' '}
             <strong className={mode === 1 ? 'text-amber-700' : 'text-emerald-700'}>
-              {mode === 1 ? 'MANUAL' : 'AUTO'}
+              {mode === 1 ? 'MANUAL' : `AUTO (20%–${autoMaxPower}%)`}
             </strong>{' '}
-            | Power:{' '}
-            <strong className="text-teal-700">{mode === 0 ? '0% (Auto)' : `${power}%`}</strong>
+            | {mode === 0 ? 'Batas Maks:' : 'Power:'}{' '}
+            <strong className="text-teal-700">{mode === 0 ? `${autoMaxPower}%` : `${power}%`}</strong>
           </div>
 
           <button

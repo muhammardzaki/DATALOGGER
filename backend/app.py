@@ -1766,7 +1766,7 @@ def control_dimmer():
     Sends command to Master ESP32 to control AC Dimmer on Node 11 & 12 via ESP-NOW.
     Format: CMD,<target_id>,<mode>,<manualPower>
     target_id: 11, 12, or 0 (both dimmers)
-    mode: 0 = AUTO (Sensor VEML7700), 1 = MANUAL (Web Control)
+    mode: 0 = AUTO (Sensor VEML7700: power=80 -> 20-80%, other/100 -> 20-100%), 1 = MANUAL (Web Control)
     power: 0 - 100%
     """
     req_data = request.get_json(force=True, silent=True) or {}
