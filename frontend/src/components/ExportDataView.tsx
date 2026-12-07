@@ -21,19 +21,25 @@ interface ExportDataViewProps {
 
 interface SummaryStats {
   avg_lux: number;
+  avg_corrected_lux?: number;
   avg_volt: number;
   max_lux: number;
+  max_corrected_lux?: number;
   max_volt: number;
   min_lux: number;
+  min_corrected_lux?: number;
   min_volt: number;
 }
 
 const EMPTY_SUMMARY: SummaryStats = {
   avg_lux: 0,
+  avg_corrected_lux: 0,
   avg_volt: 0,
   max_lux: 0,
+  max_corrected_lux: 0,
   max_volt: 0,
   min_lux: 0,
+  min_corrected_lux: 0,
   min_volt: 0,
 };
 
@@ -719,8 +725,9 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
           <div className="text-lg font-bold text-slate-800 mt-0.5">{rows.length.toLocaleString('id-ID')} Baris</div>
         </div>
         <div className="bg-blue-50/60 p-3 rounded border border-blue-200">
-          <div className="text-blue-600 text-[10px] uppercase font-bold">Rata-rata Lux (Hari Ini)</div>
-          <div className="text-lg font-bold text-blue-900 mt-0.5">{summary.avg_lux.toFixed(2)} lx</div>
+          <div className="text-blue-600 text-[10px] uppercase font-bold">Rata-rata Terkoreksi</div>
+          <div className="text-lg font-bold text-blue-900 mt-0.5">{(summary.avg_corrected_lux ?? summary.avg_lux).toFixed(2)} lx</div>
+          <div className="text-[10px] text-slate-500">Raw: {summary.avg_lux.toFixed(2)} lx</div>
         </div>
         <div className="bg-emerald-50/60 p-3 rounded border border-emerald-200">
           <div className="text-emerald-700 text-[10px] uppercase font-bold">
@@ -731,12 +738,14 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
           </div>
         </div>
         <div className="bg-amber-50/60 p-3 rounded border border-amber-200">
-          <div className="text-amber-700 text-[10px] uppercase font-bold">Maksimum Lux</div>
-          <div className="text-lg font-bold text-amber-900 mt-0.5">{summary.max_lux.toFixed(2)} lx</div>
+          <div className="text-amber-700 text-[10px] uppercase font-bold">Maksimum Terkoreksi</div>
+          <div className="text-lg font-bold text-amber-900 mt-0.5">{(summary.max_corrected_lux ?? summary.max_lux).toFixed(2)} lx</div>
+          <div className="text-[10px] text-slate-500">Raw: {summary.max_lux.toFixed(2)} lx</div>
         </div>
         <div className="bg-purple-50/60 p-3 rounded border border-purple-200">
-          <div className="text-purple-700 text-[10px] uppercase font-bold">Minimum Lux</div>
-          <div className="text-lg font-bold text-purple-900 mt-0.5">{summary.min_lux.toFixed(2)} lx</div>
+          <div className="text-purple-700 text-[10px] uppercase font-bold">Minimum Terkoreksi</div>
+          <div className="text-lg font-bold text-purple-900 mt-0.5">{(summary.min_corrected_lux ?? summary.min_lux).toFixed(2)} lx</div>
+          <div className="text-[10px] text-slate-500">Raw: {summary.min_lux.toFixed(2)} lx</div>
         </div>
       </div>
 
@@ -786,6 +795,7 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
                 <th scope="col" className="border border-slate-300 px-3 py-2 w-16">Node</th>
                 <th scope="col" className="border border-slate-300 px-3 py-2 w-24">Jam Sensor</th>
                 <th scope="col" className="border border-slate-300 px-4 py-2 text-right">Intensitas Cahaya (lx)</th>
+                <th scope="col" className="border border-slate-300 px-4 py-2 text-right bg-emerald-50 text-emerald-950">Intensitas Terkoreksi (lx)</th>
                 <th scope="col" className="border border-slate-300 px-4 py-2 text-right">
                   {selectedNode === '11' || selectedNode === '12' ? 'Power Dimmer (%)' : 'Tegangan Baterai (V)'}
                 </th>
@@ -794,7 +804,7 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
             <tbody>
               {visibleRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-8 text-slate-400 font-mono">
+                  <td colSpan={7} className="text-center py-8 text-slate-400 font-mono">
                     {isLoading
                       ? 'Memuat data hari ini...'
                       : `Belum ada data terekam untuk hari ini (${todayStr}) pada filter yang dipilih.`}
@@ -818,15 +828,18 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
                     <td className="border border-slate-300 px-3 py-1.5 text-center font-mono text-slate-800">
                       {row[3]}
                     </td>
-                    <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-medium text-slate-900">
+                    <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-medium text-slate-700">
                       {typeof row[4] === 'number' ? row[4].toFixed(2) : row[4]}
                     </td>
+                    <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold text-emerald-800 bg-emerald-50/35">
+                      {typeof row[5] === 'number' ? row[5].toFixed(2) : row[5]}
+                    </td>
                     <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-medium text-slate-900">
-                      {typeof row[5] === 'number'
+                      {typeof row[6] === 'number'
                         ? (selectedNode === '11' || selectedNode === '12' || row[2] === 11 || row[2] === 12
-                            ? `${row[5]}%`
-                            : row[5].toFixed(2))
-                        : row[5]}
+                            ? `${row[6]}%`
+                            : row[6].toFixed(2))
+                        : row[6]}
                     </td>
                   </tr>
                 ))
@@ -842,6 +855,9 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
                     <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold">
                       {summary.avg_lux.toFixed(2)}
                     </td>
+                    <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold text-emerald-900">
+                      {(summary.avg_corrected_lux ?? summary.avg_lux).toFixed(2)}
+                    </td>
                     <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold">
                       {summary.avg_volt.toFixed(selectedNode === '11' || selectedNode === '12' ? 1 : 2)}
                       {selectedNode === '11' || selectedNode === '12' ? '%' : ''}
@@ -855,6 +871,9 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
                     <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold">
                       {summary.max_lux.toFixed(2)}
                     </td>
+                    <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold text-emerald-900">
+                      {(summary.max_corrected_lux ?? summary.max_lux).toFixed(2)}
+                    </td>
                     <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold">
                       {summary.max_volt.toFixed(selectedNode === '11' || selectedNode === '12' ? 1 : 2)}
                       {selectedNode === '11' || selectedNode === '12' ? '%' : ''}
@@ -867,6 +886,9 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
                     </td>
                     <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold">
                       {summary.min_lux.toFixed(2)}
+                    </td>
+                    <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold text-emerald-900">
+                      {(summary.min_corrected_lux ?? summary.min_lux).toFixed(2)}
                     </td>
                     <td className="border border-slate-300 px-4 py-1.5 text-right font-mono font-bold">
                       {summary.min_volt.toFixed(selectedNode === '11' || selectedNode === '12' ? 1 : 2)}

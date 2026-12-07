@@ -549,7 +549,28 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
 
                   {/* Live Lux */}
                   <td className="py-2.5 px-4 text-right font-bold text-on-surface mono-num">
-                    {isOnline ? luxDisplay : <span className="text-slate-400 font-normal">0.0 lx</span>}
+                    {isOnline ? (
+                      <div className="flex flex-col items-end">
+                        <div className="flex items-center gap-1.5">
+                          {node.calibration && (
+                            <span
+                              className="text-[9px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1 py-0.2 rounded font-bold"
+                              title={`y = ${node.calibration.slope}x ${node.calibration.intercept < 0 ? '-' : '+'} ${Math.abs(node.calibration.intercept)}`}
+                            >
+                              CAL
+                            </span>
+                          )}
+                          <span>{luxDisplay}</span>
+                        </div>
+                        {node.calibration && node.raw_lux !== undefined && (
+                          <span className="text-[10px] font-normal text-slate-500">
+                            Raw: {node.raw_lux.toFixed(1)} lx
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-slate-400 font-normal">0.0 lx</span>
+                    )}
                   </td>
 
                   {/* Status Badge */}
