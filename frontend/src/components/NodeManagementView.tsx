@@ -554,10 +554,18 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
                         <div className="flex items-center gap-1.5">
                           {node.calibration && (
                             <span
-                              className="text-[9px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1 py-0.2 rounded font-bold"
-                              title={`y = ${node.calibration.slope}x ${node.calibration.intercept < 0 ? '-' : '+'} ${Math.abs(node.calibration.intercept)}`}
+                              className={`text-[9px] px-1 py-0.2 rounded font-bold border ${
+                                node.calibration.source === 'esp'
+                                  ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}
+                              title={
+                                node.calibration.source === 'esp'
+                                  ? `Terkoreksi di ESP; Raw = (y ${node.calibration.intercept < 0 ? '+' : '-'} ${Math.abs(node.calibration.intercept)}) / ${node.calibration.slope}`
+                                  : `y = ${node.calibration.slope}x ${node.calibration.intercept < 0 ? '-' : '+'} ${Math.abs(node.calibration.intercept)}`
+                              }
                             >
-                              CAL
+                              {node.calibration.source === 'esp' ? 'CAL ESP' : 'CAL'}
                             </span>
                           )}
                           <span>{luxDisplay}</span>

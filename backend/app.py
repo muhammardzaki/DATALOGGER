@@ -109,17 +109,19 @@ DIMMER_LUX_CONFIG = {
     "ND_12": {"min_lux": 11.0, "max_lux": 40.3},
 }
 
-# Linear calibration coefficients (y = slope * x + intercept, clamped >= 0.0)
+# Linear calibration coefficients:
+# - source == "esp" (ND 1-8): ESP already sends calibrated y = max(0, slope * x + intercept); Pi computes inverse raw x = (y - intercept) / slope (or 0 if y <= 0)
+# - source == "pi"  (ND 13):  ESP sends raw x; Pi applies forward calibration y = max(0, slope * x + intercept)
 SENSOR_CALIBRATION = {
-    "ND_01": {"slope": 2.96301, "intercept": -23.96864},
-    "ND_02": {"slope": 2.2483,  "intercept": -24.64044},
-    "ND_03": {"slope": 2.45189, "intercept": -34.85128},
-    "ND_04": {"slope": 2.73249, "intercept": -36.89714},
-    "ND_05": {"slope": 2.31126, "intercept": -31.71991},
-    "ND_06": {"slope": 2.31384, "intercept": -26.69848},
-    "ND_07": {"slope": 2.29338, "intercept": -32.21178},
-    "ND_08": {"slope": 2.317,   "intercept": -28.10614},
-    "ND_13": {"slope": 0.77817, "intercept": -222.09177},
+    "ND_01": {"slope": 2.96301, "intercept": -23.96864, "source": "esp"},
+    "ND_02": {"slope": 2.2483,  "intercept": -24.64044, "source": "esp"},
+    "ND_03": {"slope": 2.45189, "intercept": -34.85128, "source": "esp"},
+    "ND_04": {"slope": 2.73249, "intercept": -36.89714, "source": "esp"},
+    "ND_05": {"slope": 2.31126, "intercept": -31.71991, "source": "esp"},
+    "ND_06": {"slope": 2.31384, "intercept": -26.69848, "source": "esp"},
+    "ND_07": {"slope": 2.29338, "intercept": -32.21178, "source": "esp"},
+    "ND_08": {"slope": 2.317,   "intercept": -28.10614, "source": "esp"},
+    "ND_13": {"slope": 0.77817, "intercept": -222.09177, "source": "pi"},
 }
 
 def normalize_node_id(node_ref):
@@ -133,23 +135,51 @@ def normalize_node_id(node_ref):
         return None
     return f"ND_{int(match.group(0)):02d}"
 
-def apply_lux_calibration(node_ref, raw_lux) -> float:
-    """Applies linear sensor calibration y = slope * x + intercept, clamped at >= 0.0."""
+def resolve_lux_pair(node_ref, incoming_lux) -> tuple:
+    """
+    Returns (raw_lux, corrected_lux) for a reading:
+    - ESP-calibrated nodes (ND 1-8): incoming_lux is already corrected y; compute raw x = (y - a) / b (0.0 if y <= 0).
+    - Pi-calibrated nodes (ND 13):   incoming_lux is raw x; compute corrected y = max(0.0, b * x + a).
+    - Uncalibrated nodes:            raw == corrected == max(0.0, incoming_lux).
+    """
     try:
-        raw_val = float(raw_lux or 0.0)
+        val = float(incoming_lux or 0.0)
     except (TypeError, ValueError):
-        raw_val = 0.0
-    nid = normalize_node_id(node_ref)
-    cal = SENSOR_CALIBRATION.get(nid)
-    if cal:
-        return round(max(0.0, cal["slope"] * raw_val + cal["intercept"]), 2)
-    return round(max(0.0, raw_val), 2)
-
-def build_excel_calibration_formula(node_ref, row_idx: int) -> str:
-    """Returns an Excel formula referencing column E (raw lux) for calibrated nodes, or =E{row} otherwise."""
+        val = 0.0
     nid = normalize_node_id(node_ref)
     cal = SENSOR_CALIBRATION.get(nid)
     if not cal:
+        v = round(max(0.0, val), 2)
+        return v, v
+    if cal.get("source") == "esp":
+        corrected = round(max(0.0, val), 2)
+        if corrected <= 0.0:
+            return 0.0, 0.0
+        raw = round(max(0.0, (corrected - cal["intercept"]) / cal["slope"]), 2)
+        return raw, corrected
+    raw = round(max(0.0, val), 2)
+    corrected = round(max(0.0, cal["slope"] * raw + cal["intercept"]), 2)
+    return raw, corrected
+
+def apply_lux_calibration(node_ref, incoming_lux) -> float:
+    """Returns calibrated lux value (passes ESP-calibrated ND 1-8 through, calibrates ND 13 on Pi)."""
+    return resolve_lux_pair(node_ref, incoming_lux)[1]
+
+def build_excel_inverse_formula(node_ref, row_idx: int) -> str:
+    """Returns an Excel formula in Col E (raw) computing inverse x = (y - a) / b from Col F (ESP-calibrated)."""
+    nid = normalize_node_id(node_ref)
+    cal = SENSOR_CALIBRATION.get(nid)
+    if not cal or cal.get("source") != "esp":
+        return f"=F{row_idx}"
+    neg_a = -cal["intercept"]
+    sign = "+" if neg_a >= 0 else ""
+    return f"=IF(F{row_idx}<=0,0,MAX(0,ROUND((F{row_idx}{sign}{neg_a})/{cal['slope']},2)))"
+
+def build_excel_calibration_formula(node_ref, row_idx: int) -> str:
+    """Returns an Excel formula referencing column E (raw lux) for Pi-calibrated nodes, or =E{row} otherwise."""
+    nid = normalize_node_id(node_ref)
+    cal = SENSOR_CALIBRATION.get(nid)
+    if not cal or cal.get("source") != "pi":
         return f"=E{row_idx}"
     sign = "+" if cal["intercept"] >= 0 else ""
     return f"=MAX(0,ROUND(E{row_idx}*{cal['slope']}{sign}{cal['intercept']},2))"
@@ -1392,8 +1422,7 @@ def query_export_records(node="all", hour_filter="8to17", date_filter="all"):
         if not j_sensor:
             j_sensor = s_time[11:16]
 
-        lux_val = round(float(raw_lux or 0.0), 2)
-        corr_lux_val = apply_lux_calibration(n_num, lux_val)
+        lux_val, corr_lux_val = resolve_lux_pair(n_num, raw_lux)
         volt_val = round(float(raw_volt or 0.0), 2)
 
         if n_num in (11, 12):
@@ -1522,16 +1551,22 @@ def build_excel_sheet(ws, records, title="Node 1"):
         c_jam.border = border_cell
         c_jam.font = font_data
         
-        # Col 5: Intensitas Cahaya (lx) - Raw
+        cal_cfg = SENSOR_CALIBRATION.get(normalize_node_id(r[2]))
+        is_esp_cal = bool(cal_cfg and cal_cfg.get("source") == "esp")
+
+        # Col 5: Intensitas Cahaya (lx) - Raw (Excel inverse formula for ESP-calibrated ND 1-8)
         c_lux = ws.cell(row=r_idx, column=5)
+        if is_esp_cal:
+            c_lux.value = build_excel_inverse_formula(r[2], r_idx)
         c_lux.alignment = align_right
         c_lux.border = border_cell
         c_lux.font = font_data
         c_lux.number_format = '#,##0.00'
         
-        # Col 6: Intensitas Terkoreksi (lx) - Excel Calibration Formula
+        # Col 6: Intensitas Terkoreksi (lx) - Value from ESP (ND 1-8) or forward formula on Pi (ND 13 / others)
         c_corr = ws.cell(row=r_idx, column=6)
-        c_corr.value = build_excel_calibration_formula(r[2], r_idx)
+        if not is_esp_cal:
+            c_corr.value = build_excel_calibration_formula(r[2], r_idx)
         c_corr.alignment = align_right
         c_corr.border = border_cell
         c_corr.font = font_data
@@ -1779,9 +1814,9 @@ def get_nodes():
             entry["calibration"] = SENSOR_CALIBRATION.get(nm["id"])
             if not is_enabled:
                 entry["status"] = "DISABLED"
-                raw_lx = round(float(entry.get("current_lux", 0.0)), 2)
+                raw_lx, corr_lx = resolve_lux_pair(nm["id"], entry.get("current_lux", 0.0))
                 entry["raw_lux"] = raw_lx
-                entry["current_lux"] = apply_lux_calibration(nm["id"], raw_lx)
+                entry["current_lux"] = corr_lx
             elif nm["id"] not in SERIAL_DIAGNOSTICS["nodes_updated"]:
                 entry["status"] = "UNAVAILABLE"
                 entry["raw_lux"] = 0.0
@@ -1790,9 +1825,9 @@ def get_nodes():
                 entry["voltage"] = 0.0
             else:
                 entry["status"] = "ONLINE"
-                raw_lx = round(float(entry.get("current_lux", 0.0)), 2)
+                raw_lx, corr_lx = resolve_lux_pair(nm["id"], entry.get("current_lux", 0.0))
                 entry["raw_lux"] = raw_lx
-                entry["current_lux"] = apply_lux_calibration(nm["id"], raw_lx)
+                entry["current_lux"] = corr_lx
             if nm["id"] in ("ND_11", "ND_12"):
                 cfg = DIMMER_SAMPLING_CONFIG.get(nm["id"], {})
                 lux_cfg = DIMMER_LUX_CONFIG.get(nm["id"], {})
@@ -1830,6 +1865,12 @@ def get_system_status():
     elif online_count == 0 and total_enabled > 0:
         sync_label = "MENUNGGU DATA ESP-NOW"
 
+    if diag.get("last_node") and diag.get("last_lux") is not None:
+        last_raw_lux, last_corr_lux = resolve_lux_pair(diag.get("last_node"), diag.get("last_lux"))
+    else:
+        last_raw_lux = diag.get("last_lux")
+        last_corr_lux = diag.get("last_lux")
+
     return jsonify({
         "host": "Raspberry Pi 4 Model B (32GB / 8GB RAM)",
         "os": "Linux raspberrypi 6.18.60+rpt-rpi-v8",
@@ -1844,12 +1885,8 @@ def get_system_status():
         "last_serial_packet": diag.get("last_packet_raw", ""),
         "last_packet_time": diag.get("last_packet_time"),
         "last_node": diag.get("last_node"),
-        "last_raw_lux": diag.get("last_lux"),
-        "last_lux": (
-            apply_lux_calibration(diag.get("last_node"), diag.get("last_lux"))
-            if (diag.get("last_node") and diag.get("last_lux") is not None)
-            else diag.get("last_lux")
-        ),
+        "last_raw_lux": last_raw_lux,
+        "last_lux": last_corr_lux,
         "last_voltage": diag.get("last_voltage"),
         "active_nodes": online_count,
         "total_nodes": total_enabled,

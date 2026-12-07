@@ -44,7 +44,7 @@ export interface NodeMeta {
   calibratedOffset: number;
   current_lux?: number;
   raw_lux?: number;
-  calibration?: { slope: number; intercept: number } | null;
+  calibration?: { slope: number; intercept: number; source?: 'esp' | 'pi' } | null;
   power_pct?: number;
   dimmer_mode?: 'AUTO' | 'MANUAL';
   manual_power?: number;

@@ -330,10 +330,18 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                   <span className="text-on-surface-variant uppercase">{node.type}</span>
                   {node.calibration && (
                     <span
-                      className="ml-auto bg-emerald-50 text-emerald-700 border border-emerald-200 px-1 py-0.2 rounded font-bold"
-                      title={`Koreksi linear: y = ${node.calibration.slope}x ${node.calibration.intercept < 0 ? '-' : '+'} ${Math.abs(node.calibration.intercept)}`}
+                      className={`ml-auto px-1 py-0.2 rounded font-bold border ${
+                        node.calibration.source === 'esp'
+                          ? 'bg-sky-50 text-sky-700 border-sky-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                      title={
+                        node.calibration.source === 'esp'
+                          ? `Terkoreksi di ESP; Raw dihitung balik di Pi: x = (y ${node.calibration.intercept < 0 ? '+' : '-'} ${Math.abs(node.calibration.intercept)}) / ${node.calibration.slope}`
+                          : `Koreksi linear di Pi: y = ${node.calibration.slope}x ${node.calibration.intercept < 0 ? '-' : '+'} ${Math.abs(node.calibration.intercept)}`
+                      }
                     >
-                      CAL
+                      {node.calibration.source === 'esp' ? 'CAL ESP' : 'CAL'}
                     </span>
                   )}
                 </div>
@@ -536,7 +544,11 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-on-surface-variant">
-                    {inspectedNode.calibration ? 'Live Lux (Terkoreksi):' : 'Live Lux Reading:'}
+                    {inspectedNode.calibration
+                      ? inspectedNode.calibration.source === 'esp'
+                        ? 'Live Lux (Dari ESP Terkoreksi):'
+                        : 'Live Lux (Terkoreksi):'
+                      : 'Live Lux Reading:'}
                   </span>
                   <span className="font-bold text-primary">
                     {inspectedNode.current_lux !== undefined
@@ -547,15 +559,23 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                 {inspectedNode.calibration && (
                   <>
                     <div className="flex justify-between">
-                      <span className="text-on-surface-variant">Raw Lux (Sensor):</span>
+                      <span className="text-on-surface-variant">
+                        {inspectedNode.calibration.source === 'esp'
+                          ? 'Raw Lux (Hitung Balik Pi):'
+                          : 'Raw Lux (Sensor):'}
+                      </span>
                       <span className="text-slate-700 font-semibold">
                         {inspectedNode.raw_lux !== undefined ? `${inspectedNode.raw_lux.toFixed(2)} lx` : '--'}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-on-surface-variant">Rumus Koreksi:</span>
+                      <span className="text-on-surface-variant">
+                        {inspectedNode.calibration.source === 'esp' ? 'Rumus Raw (Invers):' : 'Rumus Koreksi:'}
+                      </span>
                       <span className="text-emerald-700 font-semibold">
-                        y = {inspectedNode.calibration.slope}x {inspectedNode.calibration.intercept < 0 ? '-' : '+'} {Math.abs(inspectedNode.calibration.intercept)}
+                        {inspectedNode.calibration.source === 'esp'
+                          ? `x = (y ${inspectedNode.calibration.intercept < 0 ? '+' : '-'} ${Math.abs(inspectedNode.calibration.intercept)}) / ${inspectedNode.calibration.slope}`
+                          : `y = ${inspectedNode.calibration.slope}x ${inspectedNode.calibration.intercept < 0 ? '-' : '+'} ${Math.abs(inspectedNode.calibration.intercept)}`}
                       </span>
                     </div>
                   </>
