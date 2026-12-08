@@ -282,7 +282,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-mono font-bold text-xs text-slate-900">Node 11 (Back)</span>
+                <span className="font-mono font-bold text-xs text-slate-900">Node 11 (Ceiling Zone Back)</span>
                 <div className="flex items-center gap-1.5">
                   <span className={`font-mono text-[9px] font-bold px-1.5 py-0.2 rounded ${
                     node11?.dimmer_mode === 'MANUAL'
@@ -341,7 +341,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-mono font-bold text-xs text-slate-900">Node 12 (Front)</span>
+                <span className="font-mono font-bold text-xs text-slate-900">Node 12 (Ceiling Zone Front)</span>
                 <div className="flex items-center gap-1.5">
                   <span className={`font-mono text-[9px] font-bold px-1.5 py-0.2 rounded ${
                     node12?.dimmer_mode === 'MANUAL'
@@ -676,7 +676,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
             <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3 shadow-2xs">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="font-mono font-bold text-xs text-slate-900">Node 11 (Back)</div>
+                  <div className="font-mono font-bold text-xs text-slate-900">Node 11 (Ceiling Zone Back)</div>
                   <div className="text-[10px] text-slate-500 font-mono">
                     Aktif: {Number(n11MinLux || 0).toFixed(2)} – {Number(n11MaxLux || 0).toFixed(2)} lx
                   </div>
@@ -752,7 +752,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
             <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3 shadow-2xs">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="font-mono font-bold text-xs text-slate-900">Node 12 (Front)</div>
+                  <div className="font-mono font-bold text-xs text-slate-900">Node 12 (Ceiling Zone Front)</div>
                   <div className="text-[10px] text-slate-500 font-mono">
                     Aktif: {Number(n12MinLux || 0).toFixed(2)} – {Number(n12MaxLux || 0).toFixed(2)} lx
                   </div>
