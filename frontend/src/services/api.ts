@@ -116,8 +116,6 @@ export async function fetchNodes(): Promise<NodeMeta[]> {
           status: match.status || localNode.status,
           voltage: match.voltage !== undefined ? Number(match.voltage) : localNode.voltage,
           current_lux: match.current_lux !== undefined ? Number(match.current_lux) : localNode.current_lux,
-          raw_lux: match.raw_lux !== undefined ? Number(match.raw_lux) : undefined,
-          calibration: match.calibration ?? null,
           power_pct: match.power_pct !== undefined ? match.power_pct : localNode.power_pct,
           dimmer_mode: match.dimmer_mode || localNode.dimmer_mode,
           manual_power: match.manual_power !== undefined ? match.manual_power : localNode.manual_power,

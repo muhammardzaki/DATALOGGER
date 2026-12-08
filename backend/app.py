@@ -109,81 +109,6 @@ DIMMER_LUX_CONFIG = {
     "ND_12": {"min_lux": 11.0, "max_lux": 40.3},
 }
 
-# Linear calibration coefficients:
-# - source == "esp" (ND 1-8): ESP already sends calibrated y = max(0, slope * x + intercept); Pi computes inverse raw x = (y - intercept) / slope (or 0 if y <= 0)
-# - source == "pi"  (ND 13):  ESP sends raw x; Pi applies forward calibration y = max(0, slope * x + intercept)
-SENSOR_CALIBRATION = {
-    "ND_01": {"slope": 2.96301, "intercept": -23.96864, "source": "esp"},
-    "ND_02": {"slope": 2.2483,  "intercept": -24.64044, "source": "esp"},
-    "ND_03": {"slope": 2.45189, "intercept": -34.85128, "source": "esp"},
-    "ND_04": {"slope": 2.73249, "intercept": -36.89714, "source": "esp"},
-    "ND_05": {"slope": 2.31126, "intercept": -31.71991, "source": "esp"},
-    "ND_06": {"slope": 2.31384, "intercept": -26.69848, "source": "esp"},
-    "ND_07": {"slope": 2.29338, "intercept": -32.21178, "source": "esp"},
-    "ND_08": {"slope": 2.317,   "intercept": -28.10614, "source": "esp"},
-    "ND_13": {"slope": 0.77817, "intercept": -222.09177, "source": "pi"},
-}
-
-def normalize_node_id(node_ref):
-    """Normalizes int/str node references ('1', 1, 'ND1', 'ND_01') to 'ND_01'."""
-    if node_ref is None:
-        return None
-    if isinstance(node_ref, int):
-        return f"ND_{node_ref:02d}"
-    match = re.search(r"\d+", str(node_ref))
-    if not match:
-        return None
-    return f"ND_{int(match.group(0)):02d}"
-
-def resolve_lux_pair(node_ref, incoming_lux) -> tuple:
-    """
-    Returns (raw_lux, corrected_lux) for a reading:
-    - ESP-calibrated nodes (ND 1-8): incoming_lux is already corrected y; compute raw x = (y - a) / b (0.0 if y <= 0).
-    - Pi-calibrated nodes (ND 13):   incoming_lux is raw x; compute corrected y = max(0.0, b * x + a).
-    - Uncalibrated nodes:            raw == corrected == max(0.0, incoming_lux).
-    """
-    try:
-        val = float(incoming_lux or 0.0)
-    except (TypeError, ValueError):
-        val = 0.0
-    nid = normalize_node_id(node_ref)
-    cal = SENSOR_CALIBRATION.get(nid)
-    if not cal:
-        v = round(max(0.0, val), 2)
-        return v, v
-    if cal.get("source") == "esp":
-        corrected = round(max(0.0, val), 2)
-        if corrected <= 0.0:
-            return 0.0, 0.0
-        raw = round(max(0.0, (corrected - cal["intercept"]) / cal["slope"]), 2)
-        return raw, corrected
-    raw = round(max(0.0, val), 2)
-    corrected = round(max(0.0, cal["slope"] * raw + cal["intercept"]), 2)
-    return raw, corrected
-
-def apply_lux_calibration(node_ref, incoming_lux) -> float:
-    """Returns calibrated lux value (passes ESP-calibrated ND 1-8 through, calibrates ND 13 on Pi)."""
-    return resolve_lux_pair(node_ref, incoming_lux)[1]
-
-def build_excel_inverse_formula(node_ref, row_idx: int) -> str:
-    """Returns an Excel formula in Col E (raw) computing inverse x = (y - a) / b from Col F (ESP-calibrated)."""
-    nid = normalize_node_id(node_ref)
-    cal = SENSOR_CALIBRATION.get(nid)
-    if not cal or cal.get("source") != "esp":
-        return f"=F{row_idx}"
-    neg_a = -cal["intercept"]
-    sign = "+" if neg_a >= 0 else ""
-    return f"=IF(F{row_idx}<=0,0,MAX(0,ROUND((F{row_idx}{sign}{neg_a})/{cal['slope']},2)))"
-
-def build_excel_calibration_formula(node_ref, row_idx: int) -> str:
-    """Returns an Excel formula referencing column E (raw lux) for Pi-calibrated nodes, or =E{row} otherwise."""
-    nid = normalize_node_id(node_ref)
-    cal = SENSOR_CALIBRATION.get(nid)
-    if not cal or cal.get("source") != "pi":
-        return f"=E{row_idx}"
-    sign = "+" if cal["intercept"] >= 0 else ""
-    return f"=MAX(0,ROUND(E{row_idx}*{cal['slope']}{sign}{cal['intercept']},2))"
-
 def compute_dimmer_auto_power(node_id: str, lux_val: float, max_pwr: int = 100) -> int:
     cfg = DIMMER_LUX_CONFIG.get(node_id, {"min_lux": 10.0, "max_lux": 37.5})
     min_lx = float(cfg.get("min_lux", 10.0))
@@ -934,7 +859,7 @@ def generate_telemetry_series(time_range="24H", points=61):
                 b_idx = min(int(sec_offset // step_seconds), num_points - 1)
                 if (b_idx, node_id) not in buckets:
                     buckets[(b_idx, node_id)] = []
-                buckets[(b_idx, node_id)].append((apply_lux_calibration(node_id, lux), volt, rec_dt))
+                buckets[(b_idx, node_id)].append((lux, volt, rec_dt))
         except Exception:
             continue
 
@@ -947,7 +872,7 @@ def generate_telemetry_series(time_range="24H", points=61):
         try:
             prior_dt = datetime.strptime(s_time, "%Y-%m-%d %H:%M:%S").replace(tzinfo=WITA_TZ)
             if (start_time - prior_dt).total_seconds() <= timeout_seconds:
-                last_known[nid] = apply_lux_calibration(nid, lx)
+                last_known[nid] = lx
                 last_known_time[nid] = prior_dt
                 if vlt and vlt > 0:
                     last_known_volt[nid] = vlt
@@ -981,8 +906,8 @@ def generate_telemetry_series(time_range="24H", points=61):
             if is_future:
                 pt[ch_key] = None
             elif is_current_slot and ch_key in live_updated:
-                # Use current live sensor reading (calibrated)
-                val = apply_lux_calibration(ch_key, live_snapshot.get(ch_key, 0.0))
+                # Use current live sensor reading
+                val = live_snapshot.get(ch_key, 0.0)
                 pt[ch_key] = val
                 last_known[ch_key] = val
                 last_known_time[ch_key] = now
@@ -1382,7 +1307,6 @@ def query_export_records(node="all", hour_filter="8to17", date_filter="all"):
 
     formatted_records = []
     lux_values = []
-    corr_lux_values = []
     volt_values = []
     power_values = []
 
@@ -1422,39 +1346,33 @@ def query_export_records(node="all", hour_filter="8to17", date_filter="all"):
         if not j_sensor:
             j_sensor = s_time[11:16]
 
-        lux_val, corr_lux_val = resolve_lux_pair(n_num, raw_lux)
+        lux_val = round(float(raw_lux or 0.0), 2)
         volt_val = round(float(raw_volt or 0.0), 2)
 
         if n_num in (11, 12):
             if pwr_val is None:
                 pwr_val = compute_dimmer_auto_power(f"ND_{n_num:02d}", lux_val)
             pwr_val = max(0, min(100, pwr_val))
-            col7_display = f"{pwr_val}%"
+            col6_display = f"{pwr_val}%"
             power_values.append(pwr_val)
         else:
-            col7_display = volt_val
+            col6_display = volt_val
             if volt_val > 0:
                 volt_values.append(volt_val)
 
         formatted_records.append([
-            len(formatted_records) + 1,  # No (Col 1)
-            s_time,                       # Waktu Terima Server (Col 2)
-            n_num,                        # Node (Col 3)
-            j_sensor,                     # Jam Sensor (Col 4)
-            lux_val,                      # Intensitas Cahaya (lx) - Raw (Col 5)
-            corr_lux_val,                 # Intensitas Terkoreksi (lx) (Col 6)
-            col7_display                  # Tegangan Baterai (V) atau Power Dimmer (%) (Col 7)
+            len(formatted_records) + 1,  # No
+            s_time,                       # Waktu Terima Server
+            n_num,                        # Node
+            j_sensor,                     # Jam Sensor
+            lux_val,                      # Intensitas Cahaya (lx)
+            col6_display                  # Tegangan Baterai (V) atau Power Dimmer (%)
         ])
         lux_values.append(lux_val)
-        corr_lux_values.append(corr_lux_val)
 
     avg_lux = round(sum(lux_values) / len(lux_values), 2) if lux_values else 0.0
     max_lux = round(max(lux_values), 2) if lux_values else 0.0
     min_lux = round(min(lux_values), 2) if lux_values else 0.0
-
-    avg_corrected_lux = round(sum(corr_lux_values) / len(corr_lux_values), 2) if corr_lux_values else 0.0
-    max_corrected_lux = round(max(corr_lux_values), 2) if corr_lux_values else 0.0
-    min_corrected_lux = round(min(corr_lux_values), 2) if corr_lux_values else 0.0
 
     if is_single_dimmer_node:
         avg_volt = round(sum(power_values) / len(power_values), 1) if power_values else 0.0
@@ -1467,13 +1385,10 @@ def query_export_records(node="all", hour_filter="8to17", date_filter="all"):
 
     summary = {
         "avg_lux": avg_lux,
-        "avg_corrected_lux": avg_corrected_lux,
         "avg_volt": avg_volt,
         "max_lux": max_lux,
-        "max_corrected_lux": max_corrected_lux,
         "max_volt": max_volt,
         "min_lux": min_lux,
-        "min_corrected_lux": min_corrected_lux,
         "min_volt": min_volt
     }
 
@@ -1491,7 +1406,6 @@ def build_excel_sheet(ws, records, title="Node 1"):
     font_footer = Font(name="Calibri", size=11, bold=True, color="000000")
     
     fill_header = PatternFill(start_color="F2F2F2", end_color="F2F2F2", fill_type="solid")
-    fill_header_cal = PatternFill(start_color="E2EFDA", end_color="E2EFDA", fill_type="solid")
     fill_footer = PatternFill(start_color="D9E1F2", end_color="D9E1F2", fill_type="solid")
     
     thin_side = Side(border_style="thin", color="D3D3D3")
@@ -1501,7 +1415,7 @@ def build_excel_sheet(ws, records, title="Node 1"):
     align_right = Alignment(horizontal="right", vertical="center")
     
     is_dimmer_sheet = ("11" in str(title) or "12" in str(title))
-    col7_header = "Power Dimmer (%)" if is_dimmer_sheet else "Tegangan Baterai (V)"
+    col6_header = "Power Dimmer (%)" if is_dimmer_sheet else "Tegangan Baterai (V)"
 
     headers = [
         "No",
@@ -1509,8 +1423,7 @@ def build_excel_sheet(ws, records, title="Node 1"):
         "Node",
         "Jam Sensor",
         "Intensitas Cahaya (lx)",
-        "Intensitas Terkoreksi (lx)",
-        col7_header
+        col6_header
     ]
     
     ws.append(headers)
@@ -1519,7 +1432,7 @@ def build_excel_sheet(ws, records, title="Node 1"):
     for col_idx in range(1, len(headers) + 1):
         cell = ws.cell(row=1, column=col_idx)
         cell.font = font_header
-        cell.fill = fill_header_cal if col_idx == 6 else fill_header
+        cell.fill = fill_header
         cell.alignment = align_center
         cell.border = border_cell
         
@@ -1551,45 +1464,31 @@ def build_excel_sheet(ws, records, title="Node 1"):
         c_jam.border = border_cell
         c_jam.font = font_data
         
-        cal_cfg = SENSOR_CALIBRATION.get(normalize_node_id(r[2]))
-        is_esp_cal = bool(cal_cfg and cal_cfg.get("source") == "esp")
-
-        # Col 5: Intensitas Cahaya (lx) - Raw (Excel inverse formula for ESP-calibrated ND 1-8)
+        # Col 5: Intensitas Cahaya (lx)
         c_lux = ws.cell(row=r_idx, column=5)
-        if is_esp_cal:
-            c_lux.value = build_excel_inverse_formula(r[2], r_idx)
         c_lux.alignment = align_right
         c_lux.border = border_cell
         c_lux.font = font_data
         c_lux.number_format = '#,##0.00'
         
-        # Col 6: Intensitas Terkoreksi (lx) - Value from ESP (ND 1-8) or forward formula on Pi (ND 13 / others)
-        c_corr = ws.cell(row=r_idx, column=6)
-        if not is_esp_cal:
-            c_corr.value = build_excel_calibration_formula(r[2], r_idx)
-        c_corr.alignment = align_right
-        c_corr.border = border_cell
-        c_corr.font = font_data
-        c_corr.number_format = '#,##0.00'
-        
-        # Col 7: Tegangan Baterai (V) or Power Dimmer (%)
-        c_volt = ws.cell(row=r_idx, column=7)
+        # Col 6: Tegangan Baterai (V) or Power Dimmer (%)
+        c_volt = ws.cell(row=r_idx, column=6)
         c_volt.alignment = align_right
         c_volt.border = border_cell
         c_volt.font = font_data
         if is_dimmer_sheet:
-            val_str = str(r[6]).replace('%', '').strip()
+            val_str = str(r[5]).replace('%', '').strip()
             try:
                 c_volt.value = float(val_str) / 100.0
                 c_volt.number_format = '0%'
             except ValueError:
-                c_volt.value = r[6]
+                c_volt.value = r[5]
         else:
             try:
-                c_volt.value = float(r[6])
+                c_volt.value = float(r[5])
                 c_volt.number_format = '0.00'
             except (ValueError, TypeError):
-                c_volt.value = r[6]
+                c_volt.value = r[5]
         
     last_data_row = len(records) + 1
     
@@ -1611,14 +1510,7 @@ def build_excel_sheet(ws, records, title="Node 1"):
         c_avg_lux.border = border_cell
         c_avg_lux.number_format = '#,##0.00'
         
-        c_avg_corr = ws.cell(row=r_avg, column=6, value=f"=AVERAGE(F2:F{last_data_row})")
-        c_avg_corr.font = font_footer
-        c_avg_corr.alignment = align_right
-        c_avg_corr.fill = fill_footer
-        c_avg_corr.border = border_cell
-        c_avg_corr.number_format = '#,##0.00'
-        
-        c_avg_volt = ws.cell(row=r_avg, column=7, value=f"=AVERAGE(G2:G{last_data_row})")
+        c_avg_volt = ws.cell(row=r_avg, column=6, value=f"=AVERAGE(F2:F{last_data_row})")
         c_avg_volt.font = font_footer
         c_avg_volt.alignment = align_right
         c_avg_volt.fill = fill_footer
@@ -1643,14 +1535,7 @@ def build_excel_sheet(ws, records, title="Node 1"):
         c_max_lux.border = border_cell
         c_max_lux.number_format = '#,##0.00'
         
-        c_max_corr = ws.cell(row=r_max, column=6, value=f"=MAX(F2:F{last_data_row})")
-        c_max_corr.font = font_footer
-        c_max_corr.alignment = align_right
-        c_max_corr.fill = fill_footer
-        c_max_corr.border = border_cell
-        c_max_corr.number_format = '#,##0.00'
-        
-        c_max_volt = ws.cell(row=r_max, column=7, value=f"=MAX(G2:G{last_data_row})")
+        c_max_volt = ws.cell(row=r_max, column=6, value=f"=MAX(F2:F{last_data_row})")
         c_max_volt.font = font_footer
         c_max_volt.alignment = align_right
         c_max_volt.fill = fill_footer
@@ -1675,14 +1560,7 @@ def build_excel_sheet(ws, records, title="Node 1"):
         c_min_lux.border = border_cell
         c_min_lux.number_format = '#,##0.00'
         
-        c_min_corr = ws.cell(row=r_min, column=6, value=f"=MIN(F2:F{last_data_row})")
-        c_min_corr.font = font_footer
-        c_min_corr.alignment = align_right
-        c_min_corr.fill = fill_footer
-        c_min_corr.border = border_cell
-        c_min_corr.number_format = '#,##0.00'
-        
-        c_min_volt = ws.cell(row=r_min, column=7, value=f"=MIN(G2:G{last_data_row})")
+        c_min_volt = ws.cell(row=r_min, column=6, value=f"=MIN(F2:F{last_data_row})")
         c_min_volt.font = font_footer
         c_min_volt.alignment = align_right
         c_min_volt.fill = fill_footer
@@ -1690,7 +1568,7 @@ def build_excel_sheet(ws, records, title="Node 1"):
         c_min_volt.number_format = '0%' if is_dimmer_sheet else '0.00'
         ws.row_dimensions[r_min].height = 20
 
-    col_widths = {'A': 8, 'B': 24, 'C': 10, 'D': 14, 'E': 24, 'F': 26, 'G': 22}
+    col_widths = {'A': 8, 'B': 24, 'C': 10, 'D': 14, 'E': 24, 'F': 22}
     for col_letter, width in col_widths.items():
         ws.column_dimensions[col_letter].width = width
 
@@ -1723,7 +1601,7 @@ def generate_excel_workbook_bytes(node: str = "all", hour_filter: str = "8to17",
 
         for n_id in sorted(grouped.keys()):
             n_records = [
-                [idx + 1, r[1], r[2], r[3], r[4], r[5], r[6]]
+                [idx + 1, r[1], r[2], r[3], r[4], r[5]]
                 for idx, r in enumerate(grouped[n_id])
             ]
             if n_records:
@@ -1804,30 +1682,22 @@ def get_lux_data():
 
 @app.route("/api/nodes", methods=["GET"])
 def get_nodes():
-    """Returns metadata for all 16 transducer nodes with latest live voltages, calibrated lux, and enabled state."""
+    """Returns metadata for all 16 transducer nodes with latest live voltages, lux, and enabled state."""
     with LIVE_STATE_LOCK:
         res = []
         for nm in NODES_METADATA:
             entry = dict(nm)
             is_enabled = nm.get("enabled", True)
             entry["enabled"] = is_enabled
-            entry["calibration"] = SENSOR_CALIBRATION.get(nm["id"])
             if not is_enabled:
                 entry["status"] = "DISABLED"
-                raw_lx, corr_lx = resolve_lux_pair(nm["id"], entry.get("current_lux", 0.0))
-                entry["raw_lux"] = raw_lx
-                entry["current_lux"] = corr_lx
             elif nm["id"] not in SERIAL_DIAGNOSTICS["nodes_updated"]:
                 entry["status"] = "UNAVAILABLE"
-                entry["raw_lux"] = 0.0
                 entry["current_lux"] = 0.0
                 entry["last_seen"] = None
                 entry["voltage"] = 0.0
             else:
                 entry["status"] = "ONLINE"
-                raw_lx, corr_lx = resolve_lux_pair(nm["id"], entry.get("current_lux", 0.0))
-                entry["raw_lux"] = raw_lx
-                entry["current_lux"] = corr_lx
             if nm["id"] in ("ND_11", "ND_12"):
                 cfg = DIMMER_SAMPLING_CONFIG.get(nm["id"], {})
                 lux_cfg = DIMMER_LUX_CONFIG.get(nm["id"], {})
@@ -1865,12 +1735,6 @@ def get_system_status():
     elif online_count == 0 and total_enabled > 0:
         sync_label = "MENUNGGU DATA ESP-NOW"
 
-    if diag.get("last_node") and diag.get("last_lux") is not None:
-        last_raw_lux, last_corr_lux = resolve_lux_pair(diag.get("last_node"), diag.get("last_lux"))
-    else:
-        last_raw_lux = diag.get("last_lux")
-        last_corr_lux = diag.get("last_lux")
-
     return jsonify({
         "host": "Raspberry Pi 4 Model B (32GB / 8GB RAM)",
         "os": "Linux raspberrypi 6.18.60+rpt-rpi-v8",
@@ -1885,8 +1749,7 @@ def get_system_status():
         "last_serial_packet": diag.get("last_packet_raw", ""),
         "last_packet_time": diag.get("last_packet_time"),
         "last_node": diag.get("last_node"),
-        "last_raw_lux": last_raw_lux,
-        "last_lux": last_corr_lux,
+        "last_lux": diag.get("last_lux"),
         "last_voltage": diag.get("last_voltage"),
         "active_nodes": online_count,
         "total_nodes": total_enabled,
@@ -2545,7 +2408,7 @@ def export_preview():
     records, summary = query_export_records(node=node, hour_filter=hour_filter, date_filter=date_filter)
     
     is_dimmer = str(node) in ("11", "12", "ND_11", "ND_12")
-    col7_label = "Power Dimmer (%)" if is_dimmer else "Tegangan Baterai (V)"
+    col6_label = "Power Dimmer (%)" if is_dimmer else "Tegangan Baterai (V)"
 
     return jsonify({
         "node_filter": node,
@@ -2553,7 +2416,7 @@ def export_preview():
         "date_filter": date_filter,
         "today_date": get_wita_now().strftime("%Y-%m-%d"),
         "total_records": len(records),
-        "headers": ["No", "Waktu Terima Server", "Node", "Jam Sensor", "Intensitas Cahaya (lx)", "Intensitas Terkoreksi (lx)", col7_label],
+        "headers": ["No", "Waktu Terima Server", "Node", "Jam Sensor", "Intensitas Cahaya (lx)", col6_label],
         "rows": records,
         "summary": summary
     })
@@ -2562,7 +2425,7 @@ def export_preview():
 def export_csv():
     """
     Exports clean, human-readable CSV matching the reference table:
-    No, Waktu Terima Server, Node, Jam Sensor, Intensitas Cahaya (lx), Intensitas Terkoreksi (lx), Tegangan Baterai (V) / Power Dimmer (%)
+    No, Waktu Terima Server, Node, Jam Sensor, Intensitas Cahaya (lx), Tegangan Baterai (V) / Power Dimmer (%)
     Followed by Rata-rata, Maksimum, Minimum summary rows.
     """
     node = request.args.get("node", "all")
@@ -2572,24 +2435,24 @@ def export_csv():
     records, summary = query_export_records(node=node, hour_filter=hour_filter, date_filter=date_filter)
     
     is_dimmer = str(node) in ("11", "12", "ND_11", "ND_12")
-    col7_label = "Power Dimmer (%)" if is_dimmer else "Tegangan Baterai (V)"
+    col6_label = "Power Dimmer (%)" if is_dimmer else "Tegangan Baterai (V)"
 
     output = io.StringIO()
     writer = csv.writer(output)
     
     # Headers
-    writer.writerow(["No", "Waktu Terima Server", "Node", "Jam Sensor", "Intensitas Cahaya (lx)", "Intensitas Terkoreksi (lx)", col7_label])
+    writer.writerow(["No", "Waktu Terima Server", "Node", "Jam Sensor", "Intensitas Cahaya (lx)", col6_label])
     
     # Data rows
     for r in records:
-        writer.writerow([r[0], r[1], r[2], r[3], f"{r[4]:.2f}", f"{r[5]:.2f}", r[6]])
+        writer.writerow([r[0], r[1], r[2], r[3], f"{r[4]:.2f}", r[5]])
         
     # Summary footer rows
     if records:
         v_unit = "%" if is_dimmer else ""
-        writer.writerow(["", "", "", "Rata-rata", f"{summary['avg_lux']:.2f}", f"{summary['avg_corrected_lux']:.2f}", f"{summary['avg_volt']:.2f}{v_unit}"])
-        writer.writerow(["", "", "", "Maksimum", f"{summary['max_lux']:.2f}", f"{summary['max_corrected_lux']:.2f}", f"{summary['max_volt']:.2f}{v_unit}"])
-        writer.writerow(["", "", "", "Minimum", f"{summary['min_lux']:.2f}", f"{summary['min_corrected_lux']:.2f}", f"{summary['min_volt']:.2f}{v_unit}"])
+        writer.writerow(["", "", "", "Rata-rata", f"{summary['avg_lux']:.2f}", f"{summary['avg_volt']:.2f}{v_unit}"])
+        writer.writerow(["", "", "", "Maksimum", f"{summary['max_lux']:.2f}", f"{summary['max_volt']:.2f}{v_unit}"])
+        writer.writerow(["", "", "", "Minimum", f"{summary['min_lux']:.2f}", f"{summary['min_volt']:.2f}{v_unit}"])
         
     csv_content = output.getvalue()
     wita_now = get_wita_now()

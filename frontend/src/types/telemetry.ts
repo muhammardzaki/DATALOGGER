@@ -43,8 +43,6 @@ export interface NodeMeta {
   rangeLux: string;
   calibratedOffset: number;
   current_lux?: number;
-  raw_lux?: number;
-  calibration?: { slope: number; intercept: number; source?: 'esp' | 'pi' } | null;
   power_pct?: number;
   dimmer_mode?: 'AUTO' | 'MANUAL';
   manual_power?: number;
@@ -127,7 +125,6 @@ export interface SystemStatus {
   last_packet_time?: string;
   last_node?: string;
   last_lux?: number;
-  last_raw_lux?: number;
   last_voltage?: number;
   ups?: UpsStatus;
 }
