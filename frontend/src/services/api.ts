@@ -116,6 +116,8 @@ export async function fetchNodes(): Promise<NodeMeta[]> {
           status: match.status || localNode.status,
           voltage: match.voltage !== undefined ? Number(match.voltage) : localNode.voltage,
           current_lux: match.current_lux !== undefined ? Number(match.current_lux) : localNode.current_lux,
+          raw_lux: match.raw_lux !== undefined ? Number(match.raw_lux) : undefined,
+          calibration: match.calibration ?? null,
           power_pct: match.power_pct !== undefined ? match.power_pct : localNode.power_pct,
           dimmer_mode: match.dimmer_mode || localNode.dimmer_mode,
           manual_power: match.manual_power !== undefined ? match.manual_power : localNode.manual_power,
@@ -427,13 +429,13 @@ export async function fetchLoggerInterval(): Promise<{
   } catch (err) {
     return {
       success: false,
-      interval_minutes: 60,
+      interval_minutes: 1,
       available_options: [
-        { minutes: 1, label: '1 Menit', description: 'Mode uji coba cepat' },
+        { minutes: 1, label: '1 Menit (Default)', description: 'Default reset Pi / transmisi tiap 1 menit' },
         { minutes: 5, label: '5 Menit', description: 'Mode responsif' },
         { minutes: 10, label: '10 Menit', description: 'Mode sedang' },
         { minutes: 30, label: '30 Menit', description: 'Mode hemat daya' },
-        { minutes: 60, label: '60 Menit (Normal)', description: 'Mode normal per jam' },
+        { minutes: 60, label: '60 Menit', description: 'Mode normal per jam' },
       ],
     };
   }

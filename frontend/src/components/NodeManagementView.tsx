@@ -42,7 +42,7 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
   const [notification, setNotification] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   // ESP-NOW OTA Logger Interval & Polling States
-  const [loggerInterval, setLoggerIntervalState] = useState<number>(60);
+  const [loggerInterval, setLoggerIntervalState] = useState<number>(1);
   const [isUpdatingInterval, setIsUpdatingInterval] = useState(false);
   const [pollTarget, setPollTarget] = useState<number>(0);
   const [isPolling, setIsPolling] = useState(false);
@@ -279,11 +279,11 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {[
-              { val: 1, label: '1 Menit', desc: 'Fast Test' },
+              { val: 1, label: '1 Menit (Default)', desc: 'Default Reset Pi' },
               { val: 5, label: '5 Menit', desc: 'Responsif' },
               { val: 10, label: '10 Menit', desc: 'Sedang' },
               { val: 30, label: '30 Menit', desc: 'Hemat Baterai' },
-              { val: 60, label: '60 Menit (Normal)', desc: 'Rata-rata 30m+60m' },
+              { val: 60, label: '60 Menit', desc: 'Rata-rata 30m+60m' },
             ].map((opt) => (
               <button
                 key={opt.val}
@@ -549,7 +549,28 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
 
                   {/* Live Lux */}
                   <td className="py-2.5 px-4 text-right font-bold text-on-surface mono-num">
-                    {isOnline ? luxDisplay : <span className="text-slate-400 font-normal">0.0 lx</span>}
+                    {isOnline ? (
+                      <div className="flex flex-col items-end">
+                        <div className="flex items-center gap-1.5">
+                          {node.calibration && (
+                            <span
+                              className="text-[9px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1 py-0.2 rounded font-bold"
+                              title={`y = ${node.calibration.slope}x ${node.calibration.intercept < 0 ? '-' : '+'} ${Math.abs(node.calibration.intercept)}`}
+                            >
+                              CAL
+                            </span>
+                          )}
+                          <span>{luxDisplay}</span>
+                        </div>
+                        {node.calibration && node.raw_lux !== undefined && (
+                          <span className="text-[10px] font-normal text-slate-500">
+                            Raw: {node.raw_lux.toFixed(1)} lx
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-slate-400 font-normal">0.0 lx</span>
+                    )}
                   </td>
 
                   {/* Status Badge */}

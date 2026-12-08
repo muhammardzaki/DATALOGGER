@@ -38,7 +38,7 @@ typedef struct struct_cfg_logger {
 struct_sensor sensorData;
 struct_dimmer dimmerData;
 struct_cmd_dimmer cmdDimmer = {0, 0, 100, 10.0f, 37.5f};
-struct_cfg_logger cfgLogger = {0, 60, 0}; // Default: Semua node, interval 60 menit
+struct_cfg_logger cfgLogger = {0, 1, 0}; // Default: Semua node, interval 1 menit
 
 esp_now_peer_info_t peerInfo;
 
