@@ -178,3 +178,19 @@ input[type="range"].dimmer-slider:focus-visible {
   outline-offset: 3px;
   border-radius: 6px;
 }
+
+/* Native modal dialog layout & background scroll containment */
+dialog.node-inspect-dialog[open] {
+  display: flex;
+}
+
+dialog.node-inspect-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.node-inspect-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

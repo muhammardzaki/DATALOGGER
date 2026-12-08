@@ -394,7 +394,7 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
             <option value="all">Semua Node (All 16 Nodes)</option>
             {Array.from({ length: 16 }, (_, i) => i + 1).map((num) => (
               <option key={num} value={String(num)}>
-                Node {num < 10 ? `0${num}` : num} {num <= 10 ? '(Indoor)' : num <= 12 ? '(Ceiling Dimmer)' : '(Outdoor)'}
+                Node {num < 10 ? `0${num}` : num} {num <= 10 ? '(Indoor)' : num === 11 ? '(Back)' : num === 12 ? '(Front)' : '(Outdoor)'}
               </option>
             ))}
           </select>

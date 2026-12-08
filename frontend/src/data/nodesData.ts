@@ -177,7 +177,7 @@ export const NODES_LIST: NodeMeta[] = [
   {
     id: 'ND_11',
     channelNum: 11,
-    name: 'Ceiling Node 01',
+    name: 'Back',
     sensor: 'VEML7700',
     type: 'ceiling',
     power: 'mains',
@@ -197,7 +197,7 @@ export const NODES_LIST: NodeMeta[] = [
   {
     id: 'ND_12',
     channelNum: 12,
-    name: 'Ceiling Node 02',
+    name: 'Front',
     sensor: 'VEML7700',
     type: 'ceiling',
     power: 'mains',
