@@ -3267,8 +3267,8 @@ def export_pzem_csv():
     writer = csv.writer(output)
     writer.writerow([
         "No", "Waktu Server", "Sumber",
-        "Kiri Tegangan (V)", "Kiri Arus (A)", "Kiri Daya (W)", "Kiri Energi (kWh)", "Kiri Frek (Hz)", "Kiri PF",
-        "Kanan Tegangan (V)", "Kanan Arus (A)", "Kanan Daya (W)", "Kanan Energi (kWh)", "Kanan Frek (Hz)", "Kanan PF",
+        "Zona Belakang Tegangan (V)", "Zona Belakang Arus (A)", "Zona Belakang Daya (W)", "Zona Belakang Energi (kWh)", "Zona Belakang Frek (Hz)", "Zona Belakang PF",
+        "Zona Depan Tegangan (V)", "Zona Depan Arus (A)", "Zona Depan Daya (W)", "Zona Depan Energi (kWh)", "Zona Depan Frek (Hz)", "Zona Depan PF",
         "Total Arus (A)", "Total Daya (W)", "Total Energi (kWh)"
     ])
     for idx, r in enumerate(rows, start=1):
@@ -3299,8 +3299,8 @@ def export_pzem_excel():
 
     headers = [
         "No", "Waktu Server", "Sumber",
-        "Kiri Tegangan (V)", "Kiri Arus (A)", "Kiri Daya (W)", "Kiri Energi (kWh)", "Kiri Frek (Hz)", "Kiri PF",
-        "Kanan Tegangan (V)", "Kanan Arus (A)", "Kanan Daya (W)", "Kanan Energi (kWh)", "Kanan Frek (Hz)", "Kanan PF",
+        "Zona Belakang Tegangan (V)", "Zona Belakang Arus (A)", "Zona Belakang Daya (W)", "Zona Belakang Energi (kWh)", "Zona Belakang Frek (Hz)", "Zona Belakang PF",
+        "Zona Depan Tegangan (V)", "Zona Depan Arus (A)", "Zona Depan Daya (W)", "Zona Depan Energi (kWh)", "Zona Depan Frek (Hz)", "Zona Depan PF",
         "Total Arus (A)", "Total Daya (W)", "Total Energi (kWh)"
     ]
     ws.append(headers)
@@ -3334,7 +3334,7 @@ def export_pzem_excel():
     widths = {1: 6, 2: 21, 3: 10}
     for col_idx in range(1, len(headers) + 1):
         col_letter = openpyxl.utils.get_column_letter(col_idx)
-        ws.column_dimensions[col_letter].width = widths.get(col_idx, 16)
+        ws.column_dimensions[col_letter].width = widths.get(col_idx, 22)
 
     output = io.BytesIO()
     wb.save(output)

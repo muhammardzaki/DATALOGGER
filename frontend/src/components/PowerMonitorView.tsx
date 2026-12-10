@@ -109,7 +109,7 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
       if (res.success) {
         setFeedback({
           type: 'success',
-          message: res.message || `Perintah reset ${target.toUpperCase()} dikirim.`,
+          message: res.message || `Perintah reset ${target === 'kiri' ? 'Lampu Zona Belakang' : target === 'kanan' ? 'Lampu Zona Depan' : 'SEMUA'} dikirim.`,
         });
         await onRefreshLive();
         await loadHistory();
@@ -219,8 +219,8 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
           {isBusy
             ? 'Mengirim Reset...'
             : isConfirm
-            ? `Klik lagi untuk konfirmasi Reset ${target.toUpperCase()}`
-            : `Reset kWh ${target === 'kiri' ? 'Kiri' : 'Kanan'}`}
+            ? `Klik lagi untuk konfirmasi Reset ${target === 'kiri' ? 'ZONA BELAKANG' : 'ZONA DEPAN'}`
+            : `Reset kWh ${target === 'kiri' ? 'Zona Belakang' : 'Zona Depan'}`}
         </button>
       </div>
     );
@@ -246,11 +246,11 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
             <span className="font-bold mono-num">{Number(pt.total_p || 0).toFixed(1)} W</span>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <span className="text-blue-600 font-semibold">Lampu Kiri:</span>
+            <span className="text-blue-600 font-semibold">Lampu Zona Belakang:</span>
             <span className="font-bold mono-num">{Number(pt.kiri_p || 0).toFixed(1)} W</span>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <span className="text-teal-600 font-semibold">Lampu Kanan:</span>
+            <span className="text-teal-600 font-semibold">Lampu Zona Depan:</span>
             <span className="font-bold mono-num">{Number(pt.kanan_p || 0).toFixed(1)} W</span>
           </div>
           <div className="pt-1 mt-1 border-t border-outline-variant/20 text-[10px] text-on-surface-variant">
@@ -350,10 +350,10 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
         </div>
       )}
 
-      {/* 3 Live Cards: Lampu Kiri, Lampu Kanan, Total */}
+      {/* 3 Live Cards: Lampu Zona Belakang, Lampu Zona Depan, Total */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {renderChannelCard(
-          'Lampu Kiri (PZEM-1)',
+          'Lampu Zona Belakang (PZEM-1)',
           'Serial1 • GPIO18 (RX) / GPIO19 (TX)',
           'kiri',
           liveData.kiri,
@@ -362,8 +362,8 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
         )}
 
         {renderChannelCard(
-          'Lampu Kanan (PZEM-2)',
-          'Serial2 • GPIO16 (RX) / GPIO17 (TX)',
+          'Lampu Zona Depan (PZEM-2)',
+          'Serial2 • GPIO22 (RX) / GPIO23 (TX)',
           'kanan',
           liveData.kanan,
           'bg-teal-600',
@@ -378,7 +378,7 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
             <div className="flex items-center justify-between mb-2">
               <div>
                 <div className="font-mono text-xs font-bold text-on-surface uppercase tracking-wide">
-                  Total Beban (Kiri + Kanan)
+                  Total Beban (Belakang + Depan)
                 </div>
                 <div className="font-mono text-[10px] text-on-surface-variant">
                   Akumulasi Daya & Energi Gabungan
@@ -418,8 +418,8 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
 
               <div className="bg-surface-container-low/70 p-2.5 rounded border border-outline-variant/20">
                 <div className="flex justify-between text-[10px] text-on-surface-variant mb-1">
-                  <span>Kiri {sumShare > 0 ? `${kiriSharePct}%` : '—'}</span>
-                  <span>Kanan {sumShare > 0 ? `${100 - kiriSharePct}%` : '—'}</span>
+                  <span>Zona Belakang {sumShare > 0 ? `${kiriSharePct}%` : '—'}</span>
+                  <span>Zona Depan {sumShare > 0 ? `${100 - kiriSharePct}%` : '—'}</span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-teal-500/80 overflow-hidden flex">
                   <div
@@ -445,7 +445,7 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
               ? 'Mengirim Reset...'
               : confirmTarget === 'all'
               ? 'Klik lagi untuk konfirmasi Reset SEMUA'
-              : 'Reset Semua kWh (Kiri & Kanan)'}
+              : 'Reset Semua kWh (Belakang & Depan)'}
           </button>
         </div>
       </div>
@@ -469,7 +469,7 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
             <div className="flex items-center gap-1 bg-surface-container-low p-0.5 rounded border border-outline-variant/30">
               {(['total', 'kiri', 'kanan'] as const).map((key) => {
                 const active = showSeries[key];
-                const labels = { total: 'Total', kiri: 'Kiri', kanan: 'Kanan' };
+                const labels = { total: 'Total', kiri: 'Zona Belakang', kanan: 'Zona Depan' };
                 const dots = { total: 'bg-amber-500', kiri: 'bg-blue-600', kanan: 'bg-teal-600' };
                 return (
                   <button
@@ -551,7 +551,7 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
                   <Area
                     type="monotone"
                     dataKey="kiri_p"
-                    name="Lampu Kiri (W)"
+                    name="Lampu Zona Belakang (W)"
                     stroke="#2563eb"
                     strokeWidth={1.8}
                     fillOpacity={0}
@@ -561,7 +561,7 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
                   <Area
                     type="monotone"
                     dataKey="kanan_p"
-                    name="Lampu Kanan (W)"
+                    name="Lampu Zona Depan (W)"
                     stroke="#0d9488"
                     strokeWidth={1.8}
                     fillOpacity={0}

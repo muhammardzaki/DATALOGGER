@@ -236,7 +236,7 @@ export function App() {
 
                     <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
                       <div className="px-3 py-1.5 rounded bg-surface-container-low border border-outline-variant/25">
-                        <span className="text-[10px] text-on-surface-variant block">LAMPU KIRI</span>
+                        <span className="text-[10px] text-on-surface-variant block">LAMPU ZONA BELAKANG</span>
                         <span className="font-bold text-blue-700 mono-num">
                           {pzemLive.kiri.p !== null ? `${pzemLive.kiri.p.toFixed(1)} W` : '— W'}
                         </span>
@@ -247,7 +247,7 @@ export function App() {
                       </div>
 
                       <div className="px-3 py-1.5 rounded bg-surface-container-low border border-outline-variant/25">
-                        <span className="text-[10px] text-on-surface-variant block">LAMPU KANAN</span>
+                        <span className="text-[10px] text-on-surface-variant block">LAMPU ZONA DEPAN</span>
                         <span className="font-bold text-teal-700 mono-num">
                           {pzemLive.kanan.p !== null ? `${pzemLive.kanan.p.toFixed(1)} W` : '— W'}
                         </span>
