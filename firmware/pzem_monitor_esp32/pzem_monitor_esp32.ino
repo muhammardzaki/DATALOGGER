@@ -1,34 +1,27 @@
 /*
- * Monitor Daya 2x PZEM-004T v3.0 (Lampu Kiri & Lampu Kanan) — ESP32 (ESP-NOW Slave ID = 20)
- * Terhubung ke Master ESP32 secara nirkabel via ESP-NOW (bebas Wi-Fi / captive portal):
- *   1. Mengirim struct_pzem (56 byte, ID = 20) setiap 2 detik ke Master ESP32 (Broadcast / MAC Master)
- *   2. Master ESP32 meneruskan data sebagai 1 baris JSON ke Raspberry Pi via USB Serial
- *   3. Menerima perintah Reset kWh (RESET_KIRI / RESET_KANAN / RESET_ALL) dari Web Dashboard via Master ESP32
- *   4. USB Serial (115200 baud) tetap mencetak JSON & menerima perintah RESET_* secara lokal untuk debug
+ * Monitor Daya 2x PZEM-004T v3.0 / v4.0 (Lampu Kiri & Lampu Kanan) — ESP32 (ESP-NOW Slave ID = 20)
+ * Driver Modbus-RTU Native (TANPA library eksternal PZEM004Tv30 — cukup WiFi.h & esp_now.h bawaan ESP32).
+ * Mendukung auto-detect alamat Modbus (0xF8 dan 0x01) + CRC-16 + inisialisasi eksplisit Serial1/Serial2.
  *
- * Wiring langsung ESP32 <-> PZEM-004T v4.0 (tanpa Level Converter MH):
+ * Wiring langsung ESP32 <-> PZEM-004T (tanpa Level Converter MH):
  *   Daya (aman 3.3V): 3V3 ESP32 -> 5V/VCC kedua PZEM, GND -> GND kedua PZEM
  *   PZEM-1 (Kiri)  -> Serial1: RX1 = GPIO18 (<- TX PZEM-1),  TX1 = GPIO19 (-> RX PZEM-1)
  *   PZEM-2 (Kanan) -> Serial2: RX2 = GPIO16 (<- TX PZEM-2),  TX2 = GPIO17 (-> RX PZEM-2)
- *
- * Library Arduino IDE yang perlu diinstall (Library Manager):
- *   - "PZEM004Tv30" by Jakub Mandula
- *   (WiFi.h dan esp_now.h sudah bawaan board package ESP32)
  */
 
 #include <WiFi.h>
 #include <esp_now.h>
-#include <PZEM004Tv30.h>
+#include <math.h>
 
 // ===================== KONFIGURASI PENGGUNA =====================
 // ID khusus node PZEM agar dikenali oleh Master ESP32 (jangan ubah kecuali mengubah master_esp32.ino)
 constexpr int32_t PZEM_NODE_ID = 20;
 
 // Broadcast ke Master ESP32 agar plug-and-play tanpa perlu ganti MAC bila Master diganti.
-// (Catatan: MAC Master ESP32 saat ini adalah B0:3F:D3:53:16:5C — boleh diisi langsung jika diinginkan)
+// (Catatan: MAC Master ESP32 saat ini adalah B0:3F:D3:53:16:5C)
 uint8_t masterAddress[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
-// Pin UART ESP32 (sesuai wiring Level Converter MH)
+// Pin UART ESP32 (langsung tanpa Level Converter MH)
 constexpr uint8_t PIN_KIRI_RX  = 18;
 constexpr uint8_t PIN_KIRI_TX  = 19;
 constexpr uint8_t PIN_KANAN_RX = 16;
@@ -64,11 +57,11 @@ typedef struct __attribute__((packed)) struct_cmd_pzem {
   int32_t cmd_code;     // 1 = RESET_KIRI, 2 = RESET_KANAN, 3 = RESET_ALL
 } struct_cmd_pzem;
 
-PZEM004Tv30 pzemKiri(Serial1, PIN_KIRI_RX, PIN_KIRI_TX);
-PZEM004Tv30 pzemKanan(Serial2, PIN_KANAN_RX, PIN_KANAN_TX);
-
 esp_now_peer_info_t peerInfo;
 struct_pzem txPacket;
+
+uint8_t addrKiri  = 0xF8;
+uint8_t addrKanan = 0xF8;
 
 unsigned long lastReadMs = 0;
 volatile int32_t pendingResetCmd = 0;
@@ -84,16 +77,112 @@ struct PzemReading {
   float pf;
 };
 
-PzemReading readPzem(PZEM004Tv30& pzem) {
+static PzemReading emptyReading() {
   PzemReading r;
-  r.voltage   = pzem.voltage();
-  r.current   = pzem.current();
-  r.power     = pzem.power();
-  r.energy    = pzem.energy();
-  r.frequency = pzem.frequency();
-  r.pf        = pzem.pf();
-  r.ok = !isnan(r.voltage) && !isnan(r.current) && !isnan(r.power);
+  r.ok        = false;
+  r.voltage   = NAN;
+  r.current   = NAN;
+  r.power     = NAN;
+  r.energy    = NAN;
+  r.frequency = NAN;
+  r.pf        = NAN;
   return r;
+}
+
+static uint16_t modbusCRC16(const uint8_t* data, size_t len) {
+  uint16_t crc = 0xFFFF;
+  for (size_t i = 0; i < len; i++) {
+    crc ^= data[i];
+    for (int b = 0; b < 8; b++) {
+      crc = (crc & 0x0001) ? ((crc >> 1) ^ 0xA001) : (crc >> 1);
+    }
+  }
+  return crc;
+}
+
+static bool queryPzemOnce(HardwareSerial& port, uint8_t addr, PzemReading& out) {
+  uint8_t req[8] = {addr, 0x04, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00};
+  uint16_t crc = modbusCRC16(req, 6);
+  req[6] = crc & 0xFF;
+  req[7] = (crc >> 8) & 0xFF;
+
+  while (port.available()) port.read();
+  port.write(req, 8);
+  port.flush();
+
+  uint8_t buf[64];
+  int len = 0;
+  unsigned long t0 = millis();
+  unsigned long lastRx = t0;
+
+  while (millis() - t0 < 350 && len < (int)sizeof(buf)) {
+    if (port.available()) {
+      buf[len++] = (uint8_t)port.read();
+      lastRx = millis();
+      if (len >= 25 && buf[0] == addr && buf[1] == 0x04 && buf[2] == 0x14) {
+        break;
+      }
+    } else if (len > 0 && (millis() - lastRx > 45)) {
+      if (len >= 25) break;
+    }
+  }
+
+  if (len < 25) return false;
+
+  // Cari frame 25 byte valid dengan header [addr, 0x04, 0x14] dan CRC-16 cocok
+  for (int off = 0; off <= len - 25; off++) {
+    const uint8_t* f = &buf[off];
+    if (f[0] != addr || f[1] != 0x04 || f[2] != 0x14) continue;
+    uint16_t rxCrc = (uint16_t)f[23] | ((uint16_t)f[24] << 8);
+    if (rxCrc != modbusCRC16(f, 23)) continue;
+
+    out.voltage   = ((uint16_t)f[3] << 8 | f[4]) / 10.0f;
+    out.current   = (((uint32_t)f[7] << 24) | ((uint32_t)f[8] << 16) | ((uint32_t)f[5] << 8) | f[6]) / 1000.0f;
+    out.power     = (((uint32_t)f[11] << 24) | ((uint32_t)f[12] << 16) | ((uint32_t)f[9] << 8) | f[10]) / 10.0f;
+    out.energy    = (((uint32_t)f[15] << 24) | ((uint32_t)f[16] << 16) | ((uint32_t)f[13] << 8) | f[14]) / 1000.0f;
+    out.frequency = ((uint16_t)f[17] << 8 | f[18]) / 10.0f;
+    out.pf        = ((uint16_t)f[19] << 8 | f[20]) / 100.0f;
+    out.ok        = true;
+    return true;
+  }
+  return false;
+}
+
+static PzemReading readPzemModbus(HardwareSerial& port, uint8_t& cachedAddr) {
+  PzemReading r = emptyReading();
+  if (queryPzemOnce(port, cachedAddr, r)) {
+    return r;
+  }
+  uint8_t altAddr = (cachedAddr == 0xF8) ? 0x01 : 0xF8;
+  if (queryPzemOnce(port, altAddr, r)) {
+    cachedAddr = altAddr;
+    return r;
+  }
+  return emptyReading();
+}
+
+static bool resetPzemModbus(HardwareSerial& port, uint8_t addr) {
+  uint8_t req[4] = {addr, 0x42, 0x00, 0x00};
+  uint16_t crc = modbusCRC16(req, 2);
+  req[2] = crc & 0xFF;
+  req[3] = (crc >> 8) & 0xFF;
+
+  while (port.available()) port.read();
+  port.write(req, 4);
+  port.flush();
+
+  uint8_t buf[16];
+  int len = 0;
+  unsigned long t0 = millis();
+  while (millis() - t0 < 350 && len < (int)sizeof(buf)) {
+    if (port.available()) {
+      buf[len++] = (uint8_t)port.read();
+      if (len >= 4) break;
+    }
+  }
+  if (len < 4) return false;
+  uint16_t rxCrc = (uint16_t)buf[2] | ((uint16_t)buf[3] << 8);
+  return (buf[0] == addr && buf[1] == 0x42 && rxCrc == modbusCRC16(buf, 2));
 }
 
 String fmtFloat(float val, int decimals) {
@@ -103,14 +192,14 @@ String fmtFloat(float val, int decimals) {
 
 void executeResetCode(int32_t cmdCode) {
   if (cmdCode == 1) {
-    bool ok = pzemKiri.resetEnergy();
+    bool ok = resetPzemModbus(Serial1, addrKiri);
     Serial.printf("{\"event\":\"reset_kiri\",\"ok\":%s}\n", ok ? "true" : "false");
   } else if (cmdCode == 2) {
-    bool ok = pzemKanan.resetEnergy();
+    bool ok = resetPzemModbus(Serial2, addrKanan);
     Serial.printf("{\"event\":\"reset_kanan\",\"ok\":%s}\n", ok ? "true" : "false");
   } else if (cmdCode == 3) {
-    bool ok1 = pzemKiri.resetEnergy();
-    bool ok2 = pzemKanan.resetEnergy();
+    bool ok1 = resetPzemModbus(Serial1, addrKiri);
+    bool ok2 = resetPzemModbus(Serial2, addrKanan);
     Serial.printf("{\"event\":\"reset_all\",\"kiri\":%s,\"kanan\":%s}\n",
                   ok1 ? "true" : "false", ok2 ? "true" : "false");
   }
@@ -195,7 +284,7 @@ void setup() {
   Serial.begin(115200);
   delay(400);
 
-  // Inisialisasi eksplisit UART1 & UART2 (menghindari bug remapping pin pada ESP32 Core)
+  // Inisialisasi UART1 (Kiri: 18/19) & UART2 (Kanan: 16/17) pada 9600 bps 8N1
   Serial1.begin(9600, SERIAL_8N1, PIN_KIRI_RX, PIN_KIRI_TX);
   Serial2.begin(9600, SERIAL_8N1, PIN_KANAN_RX, PIN_KANAN_TX);
 
@@ -218,7 +307,7 @@ void setup() {
     Serial.println("{\"event\":\"esp_now_add_peer_failed\",\"device\":\"esp32-pzem-kiri-kanan\"}");
   }
 
-  Serial.print("{\"event\":\"boot\",\"device\":\"esp32-pzem-kiri-kanan\",\"mode\":\"espnow\",\"id\":20,\"mac\":\"");
+  Serial.print("{\"event\":\"boot\",\"device\":\"esp32-pzem-kiri-kanan\",\"mode\":\"espnow\",\"driver\":\"native-modbus\",\"id\":20,\"mac\":\"");
   Serial.print(WiFi.macAddress());
   Serial.println("\"}");
 }
@@ -237,13 +326,13 @@ void loop() {
     handleSerialCommand(line);
   }
 
-  // 3. Baca kedua PZEM-004T dan kirim ke Master ESP32 via ESP-NOW setiap 2 detik
+  // 3. Baca kedua PZEM-004T via Modbus-RTU native dan kirim ke Master ESP32 via ESP-NOW
   unsigned long now = millis();
   if (now - lastReadMs >= READ_INTERVAL_MS) {
     lastReadMs = now;
 
-    PzemReading kiri  = readPzem(pzemKiri);
-    PzemReading kanan = readPzem(pzemKanan);
+    PzemReading kiri  = readPzemModbus(Serial1, addrKiri);
+    PzemReading kanan = readPzemModbus(Serial2, addrKanan);
 
     txPacket.id          = PZEM_NODE_ID;
     txPacket.kiri_ok     = kiri.ok ? 1 : 0;
