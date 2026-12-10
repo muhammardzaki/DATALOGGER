@@ -3,10 +3,11 @@
  * Driver Modbus-RTU Native (TANPA library eksternal PZEM004Tv30 — cukup WiFi.h & esp_now.h bawaan ESP32).
  * Mendukung auto-detect alamat Modbus (0xF8 dan 0x01) + CRC-16 + inisialisasi eksplisit Serial1/Serial2.
  *
- * Wiring langsung ESP32 <-> PZEM-004T (tanpa Level Converter MH):
- *   Daya (aman 3.3V): 3V3 ESP32 -> 5V/VCC kedua PZEM, GND -> GND kedua PZEM
- *   PZEM-1 (Kiri)  -> Serial1: RX1 = GPIO18 (<- TX PZEM-1),  TX1 = GPIO19 (-> RX PZEM-1)
- *   PZEM-2 (Kanan) -> Serial2: RX2 = GPIO16 (<- TX PZEM-2),  TX2 = GPIO17 (-> RX PZEM-2)
+ * Wiring ESP32 <-> PZEM-004T:
+ *   - PZEM V3.0 (seperti foto 2x optocoupler 817C): pakai Level Converter MH (3V3->LV, VIN->HV->5V PZEM)
+ *   - PZEM V4.0 (label VCC=3.3-5.0V): langsung 3V3->VCC tanpa MH
+ *   - PZEM-1 (Kiri)  -> Serial1: RX1 = GPIO18 (D18 <- TX PZEM-1), TX1 = GPIO19 (D19 -> RX PZEM-1)
+ *   - PZEM-2 (Kanan) -> Serial2: RX2 = GPIO22 (D22 <- TX PZEM-2), TX2 = GPIO23 (D23 -> RX PZEM-2)
  */
 
 #include <WiFi.h>
@@ -21,11 +22,11 @@ constexpr int32_t PZEM_NODE_ID = 20;
 // (Catatan: MAC Master ESP32 saat ini adalah B0:3F:D3:53:16:5C)
 uint8_t masterAddress[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
-// Pin UART ESP32 (langsung tanpa Level Converter MH)
+// Pin UART ESP32 (D18/D19 untuk Kiri, D22/D23 untuk Kanan — bebas konflik PSRAM/GPIO16-17)
 constexpr uint8_t PIN_KIRI_RX  = 18;
 constexpr uint8_t PIN_KIRI_TX  = 19;
-constexpr uint8_t PIN_KANAN_RX = 16;
-constexpr uint8_t PIN_KANAN_TX = 17;
+constexpr uint8_t PIN_KANAN_RX = 22;
+constexpr uint8_t PIN_KANAN_TX = 23;
 
 // Interval baca & kirim data via ESP-NOW (ms)
 constexpr unsigned long READ_INTERVAL_MS = 2000;
@@ -309,7 +310,7 @@ void setup() {
   Serial.begin(115200);
   delay(400);
 
-  // Inisialisasi UART1 (Kiri: 18/19) & UART2 (Kanan: 16/17) pada 9600 bps 8N1
+  // Inisialisasi UART1 (Kiri: 18/19) & UART2 (Kanan: 22/23) pada 9600 bps 8N1
   Serial1.begin(9600, SERIAL_8N1, PIN_KIRI_RX, PIN_KIRI_TX);
   Serial2.begin(9600, SERIAL_8N1, PIN_KANAN_RX, PIN_KANAN_TX);
 
@@ -357,7 +358,7 @@ void loop() {
     lastReadMs = now;
 
     PzemReading kiri  = readPzemModbus(Serial1, "KIRI_18_19", addrKiri);
-    PzemReading kanan = readPzemModbus(Serial2, "KANAN_16_17", addrKanan);
+    PzemReading kanan = readPzemModbus(Serial2, "KANAN_22_23", addrKanan);
 
     txPacket.id          = PZEM_NODE_ID;
     txPacket.kiri_ok     = kiri.ok ? 1 : 0;
