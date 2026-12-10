@@ -1,4 +1,10 @@
-import type { TelemetryPoint, SystemStatus, NodeMeta } from '../types/telemetry';
+import type {
+  TelemetryPoint,
+  SystemStatus,
+  NodeMeta,
+  PzemLiveData,
+  PzemHistoryResponse,
+} from '../types/telemetry';
 import { NODES_LIST } from '../data/nodesData';
 
 export function generateLocalMockData(range = '24H', points = 61): TelemetryPoint[] {
@@ -498,6 +504,90 @@ export async function pollNodes(
   } catch (err: any) {
     console.error('Failed to trigger poll:', err);
     return { success: false, error: err?.message || 'Gagal mengirim perintah paksa baca' };
+  }
+}
+
+export const DEFAULT_PZEM_LIVE: PzemLiveData = {
+  online: false,
+  age_sec: null,
+  source: 'none',
+  last_seen: null,
+  last_seen_iso: null,
+  packets_received: 0,
+  kiri: { ok: false, v: null, i: null, p: null, e: null, f: null, pf: null },
+  kanan: { ok: false, v: null, i: null, p: null, e: null, f: null, pf: null },
+  total: { i: 0, p: 0, e: 0 },
+  mqtt_enabled: false,
+  mqtt_connected: false,
+  mqtt_broker: '127.0.0.1:1883',
+  serial_connected: false,
+  serial_port: null,
+  pending_cmd: null,
+  last_cmd: null,
+  last_cmd_time: null,
+  last_event: null,
+};
+
+export async function fetchPzemLive(): Promise<PzemLiveData> {
+  try {
+    const res = await fetch(`/api/pzem/live?_t=${Date.now()}`, {
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+    return await res.json();
+  } catch {
+    return DEFAULT_PZEM_LIVE;
+  }
+}
+
+export async function fetchPzemHistory(
+  range: '15M' | '1H' | '6H' | '24H' = '1H'
+): Promise<PzemHistoryResponse> {
+  try {
+    const res = await fetch(`/api/pzem/history?range=${encodeURIComponent(range)}&_t=${Date.now()}`, {
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+    return await res.json();
+  } catch {
+    return {
+      success: false,
+      range,
+      points: [],
+      summary: {
+        avg_power_w: 0,
+        max_power_w: 0,
+        min_power_w: 0,
+        latest_energy_kwh: 0,
+        count: 0,
+      },
+    };
+  }
+}
+
+export async function resetPzemEnergy(
+  target: 'kiri' | 'kanan' | 'all'
+): Promise<{
+  success: boolean;
+  command?: string;
+  channels?: string[];
+  message?: string;
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/pzem/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ target }),
+    });
+    return await res.json();
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Gagal mengirim perintah reset energi PZEM',
+    };
   }
 }
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Zap, ArrowRight } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import type { NavTab } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -7,13 +8,21 @@ import { KpiMetrics } from './components/KpiMetrics';
 import { DiurnalChart } from './components/DiurnalChart';
 import { SensorMatrix } from './components/SensorMatrix';
 import { CeilingDimmerControl } from './components/CeilingDimmerControl';
+import { PowerMonitorView } from './components/PowerMonitorView';
 import { NodeManagementView } from './components/NodeManagementView';
 import { ExportDataView } from './components/ExportDataView';
 import { CloudConfigView } from './components/CloudConfigView';
 import { SerialMonitorModal } from './components/SerialMonitorModal';
-import type { TelemetryPoint, SystemStatus, NodeMeta } from './types/telemetry';
+import type { TelemetryPoint, SystemStatus, NodeMeta, PzemLiveData } from './types/telemetry';
 import { NODES_LIST } from './data/nodesData';
-import { fetchLuxData, fetchNodes, fetchSystemStatus, triggerMeshSync } from './services/api';
+import {
+  DEFAULT_PZEM_LIVE,
+  fetchLuxData,
+  fetchNodes,
+  fetchSystemStatus,
+  fetchPzemLive,
+  triggerMeshSync,
+} from './services/api';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -44,17 +53,29 @@ export function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [pollingInterval, setPollingInterval] = useState(3); // 3s for fast live updates during sensor testing
   const [secondsUntilPoll, setSecondsUntilPoll] = useState(3);
+  const [pzemLive, setPzemLive] = useState<PzemLiveData>(DEFAULT_PZEM_LIVE);
+
+  const loadPzem = useCallback(async () => {
+    try {
+      const pz = await fetchPzemLive();
+      setPzemLive(pz);
+    } catch (err) {
+      console.error('Failed to load PZEM live data:', err);
+    }
+  }, []);
 
   // Load telemetry data & nodes list concurrently
   const loadData = useCallback(async () => {
     try {
-      const [luxRes, nodesRes] = await Promise.all([
+      const [luxRes, nodesRes, pzRes] = await Promise.all([
         fetchLuxData(timeRange),
         fetchNodes(),
+        fetchPzemLive(),
       ]);
       setTelemetryData(luxRes.data);
       setIsLiveApi(luxRes.isLiveApi);
       setNodesList(nodesRes);
+      setPzemLive(pzRes);
     } catch (err) {
       console.error('Failed to load telemetry & nodes:', err);
     }
@@ -116,6 +137,8 @@ export function App() {
         setActiveTab={setActiveTab}
         onlineNodesCount={systemStatus.active_nodes}
         totalNodesCount={systemStatus.total_nodes}
+        pzemOnline={pzemLive.online}
+        pzemPowerW={pzemLive.total.p}
       />
 
       {/* Main Content Area (offset by pl-64) */}
@@ -175,6 +198,86 @@ export function App() {
                   onCommandSuccess={loadData}
                 />
 
+                {/* 3b. Live AC Power Monitor Strip (2x PZEM-004T v3.0) */}
+                <div className="bg-surface-container-lowest p-4 rounded shadow-sm border border-outline-variant/30 relative overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-1 bg-amber-500"></div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-600">
+                        <Zap className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-on-surface uppercase tracking-wide">
+                            Monitor Daya AC Lampu (2× PZEM-004T)
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold ${
+                              pzemLive.online
+                                ? 'bg-tertiary-fixed/30 text-tertiary'
+                                : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                pzemLive.online ? 'bg-tertiary radar-beacon' : 'bg-slate-400'
+                              }`}
+                            ></span>
+                            {pzemLive.online ? 'ONLINE' : 'OFFLINE'}
+                          </span>
+                        </div>
+                        <div className="font-mono text-[10px] text-on-surface-variant">
+                          {pzemLive.last_seen
+                            ? `Update: ${pzemLive.last_seen} WITA (${pzemLive.source.toUpperCase()})`
+                            : 'Menunggu data dari ESP32 PZEM-004T'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
+                      <div className="px-3 py-1.5 rounded bg-surface-container-low border border-outline-variant/25">
+                        <span className="text-[10px] text-on-surface-variant block">LAMPU KIRI</span>
+                        <span className="font-bold text-blue-700 mono-num">
+                          {pzemLive.kiri.p !== null ? `${pzemLive.kiri.p.toFixed(1)} W` : '— W'}
+                        </span>
+                        <span className="text-[10px] text-on-surface-variant ml-1.5 mono-num">
+                          ({pzemLive.kiri.i !== null ? `${pzemLive.kiri.i.toFixed(2)} A` : '—'} •{' '}
+                          {pzemLive.kiri.e !== null ? `${pzemLive.kiri.e.toFixed(3)} kWh` : '—'})
+                        </span>
+                      </div>
+
+                      <div className="px-3 py-1.5 rounded bg-surface-container-low border border-outline-variant/25">
+                        <span className="text-[10px] text-on-surface-variant block">LAMPU KANAN</span>
+                        <span className="font-bold text-teal-700 mono-num">
+                          {pzemLive.kanan.p !== null ? `${pzemLive.kanan.p.toFixed(1)} W` : '— W'}
+                        </span>
+                        <span className="text-[10px] text-on-surface-variant ml-1.5 mono-num">
+                          ({pzemLive.kanan.i !== null ? `${pzemLive.kanan.i.toFixed(2)} A` : '—'} •{' '}
+                          {pzemLive.kanan.e !== null ? `${pzemLive.kanan.e.toFixed(3)} kWh` : '—'})
+                        </span>
+                      </div>
+
+                      <div className="px-3 py-1.5 rounded bg-amber-50 border border-amber-200">
+                        <span className="text-[10px] text-amber-800 block font-semibold">TOTAL DAYA</span>
+                        <span className="font-bold text-amber-900 mono-num">
+                          {pzemLive.total.p.toFixed(1)} W
+                        </span>
+                        <span className="text-[10px] text-amber-800 ml-1.5 mono-num">
+                          • {pzemLive.total.e.toFixed(3)} kWh
+                        </span>
+                      </div>
+
+                      <button
+                        onClick={() => setActiveTab('power')}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-primary-container hover:bg-primary text-white font-mono text-xs font-semibold shadow-xs transition-all"
+                      >
+                        Buka Power Monitor
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 {/* 4. Node Sensor Fleet Matrix (16 Units) */}
                 <SensorMatrix
                   latestPoint={latestPoint}
@@ -182,6 +285,10 @@ export function App() {
                   onCommandSuccess={loadData}
                 />
               </>
+            )}
+
+            {activeTab === 'power' && (
+              <PowerMonitorView liveData={pzemLive} onRefreshLive={loadPzem} />
             )}
 
             {activeTab === 'nodes' && (

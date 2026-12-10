@@ -35,17 +35,51 @@ typedef struct struct_cfg_logger {
   int force_read;       // 1 = Paksa kirim data langsung saat bangun, 0 = Normal
 } struct_cfg_logger;
 
+// Paket Data 2x PZEM-004T (Lampu Kiri & Kanan, ID = 20) - 56 byte
+typedef struct __attribute__((packed)) struct_pzem {
+  int32_t id;           // 20 = Monitor Daya 2x PZEM
+  uint8_t kiri_ok;      // 1 = terbaca valid, 0 = gagal baca
+  uint8_t kanan_ok;     // 1 = terbaca valid, 0 = gagal baca
+  uint8_t reserved[2];  // Alignment 4-byte
+  float kiri_v;
+  float kiri_i;
+  float kiri_p;
+  float kiri_e;
+  float kiri_f;
+  float kiri_pf;
+  float kanan_v;
+  float kanan_i;
+  float kanan_p;
+  float kanan_e;
+  float kanan_f;
+  float kanan_pf;
+} struct_pzem;
+
+// Paket Perintah Reset kWh ke Node PZEM (ID = 20) - 8 byte
+typedef struct __attribute__((packed)) struct_cmd_pzem {
+  int32_t target_id;    // 20 = Node PZEM
+  int32_t cmd_code;     // 1 = RESET_KIRI, 2 = RESET_KANAN, 3 = RESET_ALL
+} struct_cmd_pzem;
+
 struct_sensor sensorData;
 struct_dimmer dimmerData;
+struct_pzem pzemData;
 struct_cmd_dimmer cmdDimmer = {0, 0, 100, 10.0f, 37.5f};
 struct_cfg_logger cfgLogger = {0, 1, 0}; // Default: Semua node, interval 1 menit
+struct_cmd_pzem cmdPzem = {20, 0};
 
 esp_now_peer_info_t peerInfo;
 
 // Variabel flag untuk membalas konfigurasi ke Slave yang baru saja lapor
 volatile bool perluKirimConfig = false;
+volatile bool pzemDataReady = false;
 uint8_t lastSenderMac[6];
 int lastSenderID = 0;
+
+String fmtPzemFloat(float val, int decimals) {
+  if (isnan(val)) return "null";
+  return String(val, decimals);
+}
 
 void OnDataRecv(const uint8_t * mac, const uint8_t *incomingData, int len) {
   int incomingID = 0;
@@ -58,7 +92,12 @@ void OnDataRecv(const uint8_t * mac, const uint8_t *incomingData, int len) {
     memcpy(&dimmerData, incomingData, sizeof(dimmerData));
     Serial.printf("%d,%.2f,%d\n", dimmerData.id, dimmerData.lux, dimmerData.power);
   }
-  // 2. Jika dari Node Logger (ID 1 - 10 & 13 - 16)
+  // 2. Jika dari Node Monitor Daya 2x PZEM-004T (ID 20)
+  else if (incomingID == 20 && len == sizeof(struct_pzem)) {
+    memcpy(&pzemData, incomingData, sizeof(pzemData));
+    pzemDataReady = true;
+  }
+  // 3. Jika dari Node Logger (ID 1 - 10 & 13 - 16)
   else if (len == sizeof(struct_sensor)) {
     memcpy(&sensorData, incomingData, sizeof(sensorData));
     Serial.printf("%d,%.2f,%.2f\n", sensorData.id, sensorData.lux, sensorData.voltage);
@@ -96,6 +135,41 @@ void setup() {
 }
 
 void loop() {
+  // 0. TERUSKAN DATA 2x PZEM-004T (ID 20) KE RASPBERRY PI SEBAGAI 1 BARIS JSON
+  if (pzemDataReady) {
+    struct_pzem snap;
+    pzemDataReady = false;
+    memcpy(&snap, &pzemData, sizeof(snap));
+
+    bool kiriOk  = (snap.kiri_ok != 0) && !isnan(snap.kiri_p) && !isnan(snap.kiri_v);
+    bool kananOk = (snap.kanan_ok != 0) && !isnan(snap.kanan_p) && !isnan(snap.kanan_v);
+    float totalI = (kiriOk && !isnan(snap.kiri_i) ? snap.kiri_i : 0.0f) +
+                   (kananOk && !isnan(snap.kanan_i) ? snap.kanan_i : 0.0f);
+    float totalP = (kiriOk ? snap.kiri_p : 0.0f) + (kananOk ? snap.kanan_p : 0.0f);
+    float totalE = (!isnan(snap.kiri_e) ? snap.kiri_e : 0.0f) +
+                   (!isnan(snap.kanan_e) ? snap.kanan_e : 0.0f);
+
+    String json = "{\"via\":\"espnow\",";
+    json += "\"kiri\":{\"ok\":" + String(kiriOk ? "true" : "false") +
+            ",\"v\":" + fmtPzemFloat(snap.kiri_v, 1) +
+            ",\"i\":" + fmtPzemFloat(snap.kiri_i, 3) +
+            ",\"p\":" + fmtPzemFloat(snap.kiri_p, 1) +
+            ",\"e\":" + fmtPzemFloat(snap.kiri_e, 3) +
+            ",\"f\":" + fmtPzemFloat(snap.kiri_f, 1) +
+            ",\"pf\":" + fmtPzemFloat(snap.kiri_pf, 2) + "},";
+    json += "\"kanan\":{\"ok\":" + String(kananOk ? "true" : "false") +
+            ",\"v\":" + fmtPzemFloat(snap.kanan_v, 1) +
+            ",\"i\":" + fmtPzemFloat(snap.kanan_i, 3) +
+            ",\"p\":" + fmtPzemFloat(snap.kanan_p, 1) +
+            ",\"e\":" + fmtPzemFloat(snap.kanan_e, 3) +
+            ",\"f\":" + fmtPzemFloat(snap.kanan_f, 1) +
+            ",\"pf\":" + fmtPzemFloat(snap.kanan_pf, 2) + "},";
+    json += "\"total\":{\"i\":" + String(totalI, 3) +
+            ",\"p\":" + String(totalP, 1) +
+            ",\"e\":" + String(totalE, 3) + "}}";
+    Serial.println(json);
+  }
+
   // 1. BALASAN OTOMATIS (PIGGYBACK) KE SLAVE LOGGER YANG BARU SAJA MENGIRIM DATA
   if (perluKirimConfig) {
     perluKirimConfig = false;
@@ -198,6 +272,31 @@ void loop() {
       esp_now_send(broadcastAddress, (uint8_t *) &cfgLogger, sizeof(cfgLogger));
       cfgLogger.force_read = 0;
       Serial.printf("ACK_POLL:ID=%d\n", targetNode);
+    }
+
+    // E. PERINTAH RESET ENERGI PZEM-004T (NODE ID 20):
+    //    RESET_KIRI / RESET_KANAN / RESET_ALL (atau PZEM_CMD,RESET_*)
+    else if (input == "RESET_KIRI" || input == "RESET_KANAN" || input == "RESET_ALL" || input.startsWith("PZEM_CMD,")) {
+      String cmdUpper = input;
+      if (cmdUpper.startsWith("PZEM_CMD,")) {
+        cmdUpper = cmdUpper.substring(9);
+      }
+      cmdUpper.trim();
+      cmdUpper.toUpperCase();
+
+      int32_t code = 0;
+      if (cmdUpper == "RESET_KIRI") code = 1;
+      else if (cmdUpper == "RESET_KANAN") code = 2;
+      else if (cmdUpper == "RESET_ALL") code = 3;
+
+      if (code > 0) {
+        cmdPzem.target_id = 20;
+        cmdPzem.cmd_code = code;
+        esp_now_send(broadcastAddress, (uint8_t *) &cmdPzem, sizeof(cmdPzem));
+        Serial.printf("ACK_PZEM:%s\n", cmdUpper.c_str());
+      } else {
+        Serial.println("CMD_ERR:PZEM command tidak valid");
+      }
     }
   }
 }

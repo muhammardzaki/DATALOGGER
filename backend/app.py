@@ -30,6 +30,11 @@ try:
 except ImportError:
     SMBus = None
 
+try:
+    import paho.mqtt.client as paho_mqtt
+except ImportError:
+    paho_mqtt = None
+
 # Central Indonesia Time (WITA = UTC+8)
 WITA_TZ = timezone(timedelta(hours=8))
 
@@ -266,6 +271,214 @@ LATEST_CHANNEL_VALUES = {
     f"ND_{i:02d}": 0.0 for i in range(1, 17)
 }
 LATEST_CHANNEL_VALUES["V_BATT_AVG"] = 0.0
+
+# --- 2x PZEM-004T v3.0 Power Monitor (Lampu Kiri & Lampu Kanan) ---
+PZEM_LOCK = threading.Lock()
+ACTIVE_PZEM_SERIAL_PORT = None
+PZEM_SERIAL_WRITE_LOCK = threading.Lock()
+PZEM_MQTT_CLIENT = None
+PZEM_MQTT_HOST = os.environ.get("MQTT_HOST", "127.0.0.1").strip() or "127.0.0.1"
+PZEM_MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
+PZEM_MQTT_USER = os.environ.get("MQTT_USER", "")
+PZEM_MQTT_PASS = os.environ.get("MQTT_PASS", "")
+PZEM_MQTT_TOPIC_DATA = os.environ.get("PZEM_TOPIC_DATA", "pzem/lampu/data")
+PZEM_MQTT_TOPIC_CMD = os.environ.get("PZEM_TOPIC_CMD", "pzem/lampu/cmd")
+PZEM_DB_INTERVAL_SEC = max(2.0, float(os.environ.get("PZEM_DB_INTERVAL_SEC", "10")))
+PZEM_ONLINE_TIMEOUT_SEC = 15.0
+
+def _empty_pzem_channel():
+    return {"ok": False, "v": None, "i": None, "p": None, "e": None, "f": None, "pf": None}
+
+PZEM_STATE = {
+    "kiri": _empty_pzem_channel(),
+    "kanan": _empty_pzem_channel(),
+    "total": {"i": 0.0, "p": 0.0, "e": 0.0},
+    "source": "none",
+    "last_seen": None,
+    "last_seen_iso": None,
+    "last_seen_epoch": 0.0,
+    "packets_received": 0,
+    "last_db_write_epoch": 0.0,
+    "mqtt_enabled": bool(paho_mqtt),
+    "mqtt_connected": False,
+    "mqtt_broker": f"{PZEM_MQTT_HOST}:{PZEM_MQTT_PORT}",
+    "serial_connected": False,
+    "serial_port": None,
+    "pending_cmd": None,
+    "pending_cmd_expires": 0.0,
+    "last_cmd": None,
+    "last_cmd_time": None,
+    "last_event": None,
+}
+
+def _safe_float(val, digits=None):
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num):
+        return None
+    return round(num, digits) if digits is not None else num
+
+def _parse_pzem_channel(raw):
+    if not isinstance(raw, dict):
+        return _empty_pzem_channel()
+    return {
+        "ok": bool(raw.get("ok", False)),
+        "v": _safe_float(raw.get("v"), 1),
+        "i": _safe_float(raw.get("i"), 3),
+        "p": _safe_float(raw.get("p"), 1),
+        "e": _safe_float(raw.get("e"), 3),
+        "f": _safe_float(raw.get("f"), 1),
+        "pf": _safe_float(raw.get("pf"), 2),
+    }
+
+def _build_pzem_snapshot():
+    now_epoch = time.time()
+    with PZEM_LOCK:
+        last_ep = float(PZEM_STATE.get("last_seen_epoch") or 0.0)
+        age_sec = round(now_epoch - last_ep, 1) if last_ep > 0 else None
+        online = bool(last_ep > 0 and (now_epoch - last_ep) <= PZEM_ONLINE_TIMEOUT_SEC)
+        return {
+            "online": online,
+            "age_sec": age_sec,
+            "source": PZEM_STATE["source"],
+            "last_seen": PZEM_STATE["last_seen"],
+            "last_seen_iso": PZEM_STATE["last_seen_iso"],
+            "packets_received": PZEM_STATE["packets_received"],
+            "kiri": dict(PZEM_STATE["kiri"]),
+            "kanan": dict(PZEM_STATE["kanan"]),
+            "total": dict(PZEM_STATE["total"]),
+            "mqtt_enabled": bool(paho_mqtt),
+            "mqtt_connected": PZEM_STATE["mqtt_connected"],
+            "mqtt_broker": PZEM_STATE["mqtt_broker"],
+            "serial_connected": PZEM_STATE["serial_connected"],
+            "serial_port": PZEM_STATE["serial_port"],
+            "pending_cmd": PZEM_STATE["pending_cmd"],
+            "last_cmd": PZEM_STATE["last_cmd"],
+            "last_cmd_time": PZEM_STATE["last_cmd_time"],
+            "last_event": PZEM_STATE["last_event"],
+        }
+
+def process_pzem_payload(data: dict, source: str = "http") -> dict:
+    """Validates and stores incoming 2x PZEM-004T payload from HTTP, MQTT, or USB Serial."""
+    if not isinstance(data, dict):
+        raise ValueError("Payload PZEM harus berupa JSON object")
+
+    kiri = _parse_pzem_channel(data.get("kiri"))
+    kanan = _parse_pzem_channel(data.get("kanan"))
+    raw_total = data.get("total") if isinstance(data.get("total"), dict) else {}
+
+    calc_i = (kiri["i"] or 0.0 if kiri["ok"] else 0.0) + (kanan["i"] or 0.0 if kanan["ok"] else 0.0)
+    calc_p = (kiri["p"] or 0.0 if kiri["ok"] else 0.0) + (kanan["p"] or 0.0 if kanan["ok"] else 0.0)
+    calc_e = (kiri["e"] or 0.0) + (kanan["e"] or 0.0)
+
+    total = {
+        "i": _safe_float(raw_total.get("i"), 3) if _safe_float(raw_total.get("i")) is not None else round(calc_i, 3),
+        "p": _safe_float(raw_total.get("p"), 1) if _safe_float(raw_total.get("p")) is not None else round(calc_p, 1),
+        "e": _safe_float(raw_total.get("e"), 3) if _safe_float(raw_total.get("e")) is not None else round(calc_e, 3),
+    }
+
+    wita_now = get_wita_now()
+    now_epoch = time.time()
+    now_iso = wita_now.isoformat()
+    ts_str = wita_now.strftime("%H:%M:%S")
+    server_time_str = wita_now.strftime("%Y-%m-%d %H:%M:%S")
+    date_str = wita_now.strftime("%Y-%m-%d")
+
+    should_persist = False
+    with PZEM_LOCK:
+        PZEM_STATE["kiri"] = kiri
+        PZEM_STATE["kanan"] = kanan
+        PZEM_STATE["total"] = total
+        PZEM_STATE["source"] = source
+        PZEM_STATE["last_seen"] = ts_str
+        PZEM_STATE["last_seen_iso"] = now_iso
+        PZEM_STATE["last_seen_epoch"] = now_epoch
+        PZEM_STATE["packets_received"] += 1
+
+        last_db_ep = float(PZEM_STATE.get("last_db_write_epoch") or 0.0)
+        if last_db_ep == 0.0 or (now_epoch - last_db_ep) >= PZEM_DB_INTERVAL_SEC:
+            PZEM_STATE["last_db_write_epoch"] = now_epoch
+            should_persist = True
+
+    if should_persist:
+        try:
+            with DB_LOCK:
+                with sqlite3.connect(DB_PATH, timeout=10) as conn:
+                    conn.execute(
+                        """
+                        INSERT INTO pzem_records (
+                            timestamp, server_time, date, source,
+                            kiri_ok, kiri_v, kiri_i, kiri_p, kiri_e, kiri_f, kiri_pf,
+                            kanan_ok, kanan_v, kanan_i, kanan_p, kanan_e, kanan_f, kanan_pf,
+                            total_i, total_p, total_e
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            now_iso, server_time_str, date_str, source,
+                            1 if kiri["ok"] else 0, kiri["v"], kiri["i"], kiri["p"], kiri["e"], kiri["f"], kiri["pf"],
+                            1 if kanan["ok"] else 0, kanan["v"], kanan["i"], kanan["p"], kanan["e"], kanan["f"], kanan["pf"],
+                            total["i"], total["p"], total["e"],
+                        ),
+                    )
+                    conn.commit()
+        except Exception as e:
+            print(f"[PZEM DB WRITE ERROR] {e}", flush=True)
+
+    return _build_pzem_snapshot()
+
+def dispatch_pzem_command(cmd: str) -> tuple[bool, list[str], str]:
+    """Dispatches RESET_KIRI / RESET_KANAN / RESET_ALL across MQTT, USB Serial, and HTTP pending queue."""
+    clean_cmd = str(cmd or "").strip().upper()
+    if clean_cmd not in ("RESET_KIRI", "RESET_KANAN", "RESET_ALL"):
+        return False, [], "Perintah tidak valid. Gunakan RESET_KIRI, RESET_KANAN, atau RESET_ALL."
+
+    channels = []
+    wita_now = get_wita_now()
+    ts_str = wita_now.strftime("%H:%M:%S")
+
+    # 1. MQTT publish if connected
+    if PZEM_MQTT_CLIENT is not None and PZEM_STATE.get("mqtt_connected"):
+        try:
+            info = PZEM_MQTT_CLIENT.publish(PZEM_MQTT_TOPIC_CMD, clean_cmd)
+            if getattr(info, "rc", 1) == 0:
+                channels.append("mqtt")
+        except Exception as e:
+            print(f"[PZEM MQTT CMD ERROR] {e}", flush=True)
+
+    # 2. Dedicated PZEM USB Serial port if connected
+    with PZEM_SERIAL_WRITE_LOCK:
+        if ACTIVE_PZEM_SERIAL_PORT is not None and getattr(ACTIVE_PZEM_SERIAL_PORT, "is_open", False):
+            try:
+                ACTIVE_PZEM_SERIAL_PORT.write((clean_cmd + "\n").encode("utf-8"))
+                ACTIVE_PZEM_SERIAL_PORT.flush()
+                channels.append("serial")
+            except Exception as e:
+                print(f"[PZEM SERIAL CMD ERROR] {e}", flush=True)
+
+    # 3. Relay via Master ESP32 Serial (forwards over ESP-NOW to Node ID 20)
+    if "serial" not in channels:
+        with SERIAL_WRITE_LOCK:
+            if ACTIVE_SERIAL_PORT is not None and getattr(ACTIVE_SERIAL_PORT, "is_open", False):
+                try:
+                    ACTIVE_SERIAL_PORT.write((clean_cmd + "\n").encode("utf-8"))
+                    ACTIVE_SERIAL_PORT.flush()
+                    channels.append("master_espnow")
+                except Exception as e:
+                    print(f"[PZEM MAIN SERIAL CMD ERROR] {e}", flush=True)
+
+    # 4. Always queue for HTTP polling response on the next POST /api/pzem/ingest (30s TTL)
+    with PZEM_LOCK:
+        PZEM_STATE["pending_cmd"] = clean_cmd
+        PZEM_STATE["pending_cmd_expires"] = time.time() + 30.0
+        PZEM_STATE["last_cmd"] = clean_cmd
+        PZEM_STATE["last_cmd_time"] = ts_str
+    channels.append("http_queue")
+
+    return True, channels, f"Perintah {clean_cmd} dikirim ({', '.join(channels)})"
 
 # Waveshare UPS HAT (B) Monitor State & Driver
 UPS_LOCK = threading.Lock()
@@ -576,6 +789,35 @@ def init_db():
                 """)
                 conn.execute("INSERT OR IGNORE INTO system_config (key, value, updated_at) VALUES ('logger_interval_minutes', '1', datetime('now'))")
 
+                # 7. PZEM-004T v3.0 Power Monitor Records Table (Lampu Kiri & Lampu Kanan)
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS pzem_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        timestamp TEXT NOT NULL,
+                        server_time TEXT NOT NULL,
+                        date TEXT NOT NULL,
+                        source TEXT DEFAULT 'unknown',
+                        kiri_ok INTEGER DEFAULT 0,
+                        kiri_v REAL,
+                        kiri_i REAL,
+                        kiri_p REAL,
+                        kiri_e REAL,
+                        kiri_f REAL,
+                        kiri_pf REAL,
+                        kanan_ok INTEGER DEFAULT 0,
+                        kanan_v REAL,
+                        kanan_i REAL,
+                        kanan_p REAL,
+                        kanan_e REAL,
+                        kanan_f REAL,
+                        kanan_pf REAL,
+                        total_i REAL DEFAULT 0.0,
+                        total_p REAL DEFAULT 0.0,
+                        total_e REAL DEFAULT 0.0
+                    )
+                """)
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_pzem_records_date_id ON pzem_records(date, id)")
+
                 # 5. Seed benchmark rows if table is empty or has fewer than 5 rows
                 cursor.execute("SELECT COUNT(*) FROM telemetry_records")
                 rec_count = cursor.fetchone()[0]
@@ -787,6 +1029,49 @@ def load_persisted_state():
                                 DIMMER_LOGGED_BUCKETS_SET.add((n_id, b_key))
                         except Exception:
                             pass
+
+                # Hydrate last known PZEM-004T reading (stays OFFLINE until a live packet arrives)
+                try:
+                    cursor.execute("""
+                        SELECT timestamp, server_time, source,
+                               kiri_ok, kiri_v, kiri_i, kiri_p, kiri_e, kiri_f, kiri_pf,
+                               kanan_ok, kanan_v, kanan_i, kanan_p, kanan_e, kanan_f, kanan_pf,
+                               total_i, total_p, total_e
+                        FROM pzem_records
+                        ORDER BY id DESC
+                        LIMIT 1
+                    """)
+                    pzem_row = cursor.fetchone()
+                    if pzem_row:
+                        with PZEM_LOCK:
+                            PZEM_STATE["last_seen_iso"] = pzem_row[0]
+                            PZEM_STATE["last_seen"] = pzem_row[1][11:19] if pzem_row[1] and len(pzem_row[1]) >= 19 else None
+                            PZEM_STATE["source"] = pzem_row[2] or "none"
+                            PZEM_STATE["kiri"] = {
+                                "ok": bool(pzem_row[3]),
+                                "v": pzem_row[4],
+                                "i": pzem_row[5],
+                                "p": pzem_row[6],
+                                "e": pzem_row[7],
+                                "f": pzem_row[8],
+                                "pf": pzem_row[9],
+                            }
+                            PZEM_STATE["kanan"] = {
+                                "ok": bool(pzem_row[10]),
+                                "v": pzem_row[11],
+                                "i": pzem_row[12],
+                                "p": pzem_row[13],
+                                "e": pzem_row[14],
+                                "f": pzem_row[15],
+                                "pf": pzem_row[16],
+                            }
+                            PZEM_STATE["total"] = {
+                                "i": pzem_row[17] if pzem_row[17] is not None else 0.0,
+                                "p": pzem_row[18] if pzem_row[18] is not None else 0.0,
+                                "e": pzem_row[19] if pzem_row[19] is not None else 0.0,
+                            }
+                except Exception as e:
+                    print(f"[PZEM STATE LOAD ERROR] {e}", flush=True)
 
         with LIVE_STATE_LOCK:
             # Apply enabled states & dimmer lux calibration first
@@ -1032,13 +1317,16 @@ def parse_incoming_serial_line(line: str):
             SERIAL_DIAGNOSTICS["last_packet_time"] = now_iso
         return
 
-    # Check for Master ESP status or command feedback (ACK_DIMMER, ACK_LUX, ACK_INTERVAL, ACK_POLL, etc.)
-    if any(line.startswith(prefix) for prefix in ("ACK_DIMMER:", "ACK_LUX:", "ACK_INTERVAL:", "ACK_POLL:", "CMD_SENT", "CMD_ERR", "MASTER_READY", "ERR:")):
+    # Check for Master ESP status or command feedback (ACK_DIMMER, ACK_LUX, ACK_INTERVAL, ACK_POLL, ACK_PZEM, etc.)
+    if any(line.startswith(prefix) for prefix in ("ACK_DIMMER:", "ACK_LUX:", "ACK_INTERVAL:", "ACK_POLL:", "ACK_PZEM:", "CMD_SENT", "CMD_ERR", "MASTER_READY", "ERR:")):
         with LIVE_STATE_LOCK:
             SERIAL_DIAGNOSTICS["last_packet_raw"] = line
             SERIAL_DIAGNOSTICS["last_packet_time"] = now_iso
             if line.startswith("ACK_"):
                 SERIAL_DIAGNOSTICS["last_ack"] = line
+        if line.startswith("ACK_PZEM:"):
+            with PZEM_LOCK:
+                PZEM_STATE["last_event"] = line
         print(f"[MASTER ESP] {line}", flush=True)
         if line == "MASTER_READY":
             def _sync_on_boot():
@@ -1057,6 +1345,25 @@ def parse_incoming_serial_line(line: str):
     bracket_match = re.search(r"\[(\d{1,2}:\d{2})(?::\d{2})?\]", line)
     if bracket_match:
         sensor_time = bracket_match.group(1)
+
+    # 0. Try full-line JSON first so nested payloads (e.g. 2x PZEM-004T) are parsed intact
+    if line.startswith("{") and line.endswith("}"):
+        try:
+            full_data = json.loads(line)
+            if isinstance(full_data, dict):
+                if "kiri" in full_data or "kanan" in full_data:
+                    pzem_src = "espnow" if str(full_data.get("via") or "").lower() == "espnow" else "serial"
+                    process_pzem_payload(full_data, source=pzem_src)
+                    return
+                ev_name = str(full_data.get("event") or "")
+                if ev_name in ("reset_kiri", "reset_kanan", "reset_all", "boot", "wifi_connected", "mqtt_connected") and (
+                    "pzem" in line.lower() or ev_name.startswith("reset_") or ev_name == "mqtt_connected"
+                ):
+                    with PZEM_LOCK:
+                        PZEM_STATE["last_event"] = line
+                    return
+        except Exception:
+            pass
 
     # 1. Extract JSON substring using regex if enclosed in {...}
     json_match = re.search(r"\{.*?\}", line)
@@ -1256,7 +1563,11 @@ def find_esp32_port():
     configured = os.environ.get("SERIAL_PORT", "").strip()
     if configured and os.path.exists(configured):
         return configured
-    candidates = sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
+    pzem_configured = os.environ.get("PZEM_SERIAL_PORT", "").strip()
+    candidates = [
+        p for p in sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
+        if p != pzem_configured
+    ]
     if candidates:
         return candidates[0]
     return "/dev/ttyUSB0"
@@ -1319,10 +1630,136 @@ def serial_listener_worker():
             print(f"[SERIAL] Port error: {e}. Retrying in 2s...", flush=True)
             time.sleep(2)
 
-# Start background serial collector (skip in --archive-only CLI subprocess)
+def find_pzem_serial_port():
+    """Finds a dedicated USB serial port for the ESP32 PZEM monitor (distinct from Master ESP32)."""
+    configured = os.environ.get("PZEM_SERIAL_PORT", "").strip()
+    if configured:
+        return configured if os.path.exists(configured) else None
+    main_port = SERIAL_DIAGNOSTICS.get("port")
+    candidates = sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
+    for cand in candidates:
+        if cand != main_port:
+            return cand
+    return None
+
+def pzem_serial_listener_worker():
+    """Background daemon to read 2x PZEM-004T JSON lines from a secondary USB serial port."""
+    global ACTIVE_PZEM_SERIAL_PORT
+    if not serial:
+        return
+
+    while True:
+        try:
+            port = find_pzem_serial_port()
+            if not port or not os.path.exists(port):
+                with PZEM_SERIAL_WRITE_LOCK:
+                    ACTIVE_PZEM_SERIAL_PORT = None
+                with PZEM_LOCK:
+                    PZEM_STATE["serial_connected"] = False
+                    PZEM_STATE["serial_port"] = None
+                time.sleep(3)
+                continue
+
+            ser = serial.Serial(port, 115200, timeout=1)
+            ser.dtr = False
+            ser.rts = False
+
+            with PZEM_SERIAL_WRITE_LOCK:
+                ACTIVE_PZEM_SERIAL_PORT = ser
+            with PZEM_LOCK:
+                PZEM_STATE["serial_connected"] = True
+                PZEM_STATE["serial_port"] = port
+            print(f"[PZEM SERIAL] Connected on {port} @ 115200 baud", flush=True)
+
+            while True:
+                if not os.path.exists(port):
+                    break
+                raw_line = ser.readline().decode("utf-8", errors="replace").strip()
+                if not raw_line:
+                    continue
+                if raw_line.startswith("{") and raw_line.endswith("}"):
+                    try:
+                        payload = json.loads(raw_line)
+                        if isinstance(payload, dict):
+                            if "kiri" in payload or "kanan" in payload:
+                                process_pzem_payload(payload, source="serial")
+                            elif "event" in payload:
+                                with PZEM_LOCK:
+                                    PZEM_STATE["last_event"] = raw_line
+                    except Exception as e:
+                        print(f"[PZEM SERIAL JSON ERROR] {e}", flush=True)
+        except Exception as e:
+            with PZEM_SERIAL_WRITE_LOCK:
+                if ACTIVE_PZEM_SERIAL_PORT:
+                    try:
+                        ACTIVE_PZEM_SERIAL_PORT.close()
+                    except Exception:
+                        pass
+                ACTIVE_PZEM_SERIAL_PORT = None
+            with PZEM_LOCK:
+                PZEM_STATE["serial_connected"] = False
+            print(f"[PZEM SERIAL] Port error: {e}. Retrying in 3s...", flush=True)
+            time.sleep(3)
+
+def pzem_mqtt_worker():
+    """Background daemon subscribing to Mosquitto MQTT topic pzem/lampu/data."""
+    global PZEM_MQTT_CLIENT
+    if not paho_mqtt:
+        return
+
+    def _on_connect(client, userdata, flags, reason_code, properties=None):
+        ok = (reason_code == 0) if isinstance(reason_code, int) else not getattr(reason_code, "is_failure", False)
+        with PZEM_LOCK:
+            PZEM_STATE["mqtt_connected"] = ok
+        if ok:
+            client.subscribe(PZEM_MQTT_TOPIC_DATA)
+            print(f"[PZEM MQTT] Connected to {PZEM_MQTT_HOST}:{PZEM_MQTT_PORT}, subscribed {PZEM_MQTT_TOPIC_DATA}", flush=True)
+
+    def _on_disconnect(client, userdata, *args):
+        with PZEM_LOCK:
+            PZEM_STATE["mqtt_connected"] = False
+
+    def _on_message(client, userdata, msg):
+        try:
+            text = msg.payload.decode("utf-8", errors="replace").strip()
+            payload = json.loads(text)
+            if isinstance(payload, dict) and ("kiri" in payload or "kanan" in payload):
+                process_pzem_payload(payload, source="mqtt")
+        except Exception as e:
+            print(f"[PZEM MQTT MSG ERROR] {e}", flush=True)
+
+    while True:
+        try:
+            if hasattr(paho_mqtt, "CallbackAPIVersion"):
+                client = paho_mqtt.Client(paho_mqtt.CallbackAPIVersion.VERSION2)
+            else:
+                client = paho_mqtt.Client()
+
+            if PZEM_MQTT_USER:
+                client.username_pw_set(PZEM_MQTT_USER, PZEM_MQTT_PASS)
+
+            client.on_connect = _on_connect
+            client.on_disconnect = _on_disconnect
+            client.on_message = _on_message
+            PZEM_MQTT_CLIENT = client
+
+            client.connect(PZEM_MQTT_HOST, PZEM_MQTT_PORT, keepalive=60)
+            client.loop_forever()
+        except Exception as e:
+            with PZEM_LOCK:
+                PZEM_STATE["mqtt_connected"] = False
+            print(f"[PZEM MQTT] Broker unavailable ({PZEM_MQTT_HOST}:{PZEM_MQTT_PORT}): {e}. Retrying in 15s...", flush=True)
+            time.sleep(15)
+
+# Start background serial & MQTT collectors (skip in --archive-only CLI subprocess)
 if not IS_ARCHIVE_CLI:
     serial_thread = threading.Thread(target=serial_listener_worker, daemon=True)
     serial_thread.start()
+    pzem_serial_thread = threading.Thread(target=pzem_serial_listener_worker, daemon=True)
+    pzem_serial_thread.start()
+    if paho_mqtt is not None:
+        pzem_mqtt_thread = threading.Thread(target=pzem_mqtt_worker, daemon=True)
+        pzem_mqtt_thread.start()
 
 # --- Query & Export Data Formatting Helpers ---
 
@@ -1840,6 +2277,8 @@ def get_system_status():
     elif online_count == 0 and total_enabled > 0:
         sync_label = "MENUNGGU DATA ESP-NOW"
 
+    pzem_snap = _build_pzem_snapshot()
+
     return jsonify({
         "host": "Raspberry Pi 4 Model B (32GB / 8GB RAM)",
         "os": "Linux raspberrypi 6.18.60+rpt-rpi-v8",
@@ -1872,7 +2311,9 @@ def get_system_status():
         "polling_interval_sec": 3,
         "cloudflare_tunnel": "CONNECTED (edge-lux-telem.internal)",
         "utc_timestamp": get_wita_now().isoformat(),
-        "ups": ups_info
+        "ups": ups_info,
+        "pzem_online": pzem_snap["online"],
+        "pzem_total_power_w": pzem_snap["total"]["p"],
     })
 
 @app.route("/api/sync", methods=["POST"])
@@ -2643,6 +3084,276 @@ def export_excel():
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             as_attachment=True,
             attachment_filename=filename
+        )
+
+# --- 2x PZEM-004T v3.0 Power Monitor API Endpoints ---
+
+@app.route("/api/pzem/live", methods=["GET"])
+def get_pzem_live():
+    """Returns latest live metrics for Lampu Kiri, Lampu Kanan, and Total."""
+    return jsonify(_build_pzem_snapshot())
+
+@app.route("/api/pzem/ingest", methods=["POST"])
+def ingest_pzem_data():
+    """HTTP ingest endpoint for ESP32 PZEM-004T monitor (returns pending reset cmd if queued)."""
+    payload = request.get_json(force=True, silent=True)
+    if not isinstance(payload, dict) or ("kiri" not in payload and "kanan" not in payload):
+        return jsonify({"success": False, "error": "JSON harus berisi objek 'kiri' atau 'kanan'."}), 400
+
+    snapshot = process_pzem_payload(payload, source="http")
+
+    popped_cmd = None
+    now_ep = time.time()
+    with PZEM_LOCK:
+        pending = PZEM_STATE.get("pending_cmd")
+        expires = float(PZEM_STATE.get("pending_cmd_expires") or 0.0)
+        if pending and now_ep <= expires:
+            popped_cmd = pending
+        PZEM_STATE["pending_cmd"] = None
+        PZEM_STATE["pending_cmd_expires"] = 0.0
+
+    return jsonify({
+        "success": True,
+        "cmd": popped_cmd,
+        "timestamp": snapshot["last_seen_iso"],
+    })
+
+@app.route("/api/pzem/history", methods=["GET"])
+def get_pzem_history():
+    """Returns historical PZEM-004T power/voltage/energy series for 15M, 1H, 6H, or 24H."""
+    range_param = request.args.get("range", "1H").upper()
+    window_map = {
+        "15M": timedelta(minutes=15),
+        "1H": timedelta(hours=1),
+        "6H": timedelta(hours=6),
+        "24H": timedelta(hours=24),
+    }
+    if range_param not in window_map:
+        range_param = "1H"
+
+    wita_now = get_wita_now()
+    cutoff_str = (wita_now - window_map[range_param]).strftime("%Y-%m-%d %H:%M:%S")
+
+    rows = []
+    try:
+        with sqlite3.connect(DB_PATH, timeout=10) as conn:
+            rows = conn.execute(
+                """
+                SELECT server_time, timestamp,
+                       kiri_v, kiri_i, kiri_p, kiri_e, kiri_pf,
+                       kanan_v, kanan_i, kanan_p, kanan_e, kanan_pf,
+                       total_i, total_p, total_e
+                FROM pzem_records
+                WHERE server_time >= ?
+                ORDER BY id ASC
+                """,
+                (cutoff_str,),
+            ).fetchall()
+    except Exception as e:
+        print(f"[PZEM HISTORY QUERY ERROR] {e}", flush=True)
+
+    # Downsample evenly to keep chart responsive (~180 points max)
+    max_points = 180
+    if len(rows) > max_points:
+        step = len(rows) / float(max_points)
+        sampled = [rows[int(i * step)] for i in range(max_points - 1)]
+        sampled.append(rows[-1])
+        rows = sampled
+
+    points = []
+    total_powers = []
+    for r in rows:
+        s_time, ts_iso, kv, ki, kp, ke, kpf, rv, ri, rp, re_v, rpf, ti, tp, te = r
+        t_p = round(float(tp or 0.0), 1)
+        total_powers.append(t_p)
+        points.append({
+            "timestamp": ts_iso,
+            "server_time": s_time,
+            "formattedTime": s_time[11:19] if s_time and len(s_time) >= 19 else "",
+            "kiri_v": _safe_float(kv, 1),
+            "kiri_i": _safe_float(ki, 3),
+            "kiri_p": _safe_float(kp, 1) or 0.0,
+            "kiri_e": _safe_float(ke, 3),
+            "kiri_pf": _safe_float(kpf, 2),
+            "kanan_v": _safe_float(rv, 1),
+            "kanan_i": _safe_float(ri, 3),
+            "kanan_p": _safe_float(rp, 1) or 0.0,
+            "kanan_e": _safe_float(re_v, 3),
+            "kanan_pf": _safe_float(rpf, 2),
+            "total_i": _safe_float(ti, 3) or 0.0,
+            "total_p": t_p,
+            "total_e": _safe_float(te, 3) or 0.0,
+        })
+
+    latest_energy = points[-1]["total_e"] if points else 0.0
+    summary = {
+        "avg_power_w": round(sum(total_powers) / len(total_powers), 1) if total_powers else 0.0,
+        "max_power_w": round(max(total_powers), 1) if total_powers else 0.0,
+        "min_power_w": round(min(total_powers), 1) if total_powers else 0.0,
+        "latest_energy_kwh": latest_energy,
+        "count": len(points),
+    }
+
+    return jsonify({
+        "success": True,
+        "range": range_param,
+        "points": points,
+        "summary": summary,
+    })
+
+@app.route("/api/pzem/reset", methods=["POST"])
+def reset_pzem_energy():
+    """Dispatches RESET_KIRI / RESET_KANAN / RESET_ALL to the PZEM ESP32."""
+    req_data = request.get_json(force=True, silent=True) or {}
+    target = str(req_data.get("target") or "").strip().lower()
+    cmd_map = {
+        "kiri": "RESET_KIRI",
+        "kanan": "RESET_KANAN",
+        "all": "RESET_ALL",
+    }
+    cmd = cmd_map.get(target)
+    if not cmd:
+        return jsonify({"success": False, "error": "Target harus 'kiri', 'kanan', atau 'all'."}), 400
+
+    ok, channels, message = dispatch_pzem_command(cmd)
+    if not ok:
+        return jsonify({"success": False, "error": message}), 400
+
+    return jsonify({
+        "success": True,
+        "command": cmd,
+        "channels": channels,
+        "message": message,
+        "timestamp": get_wita_now().isoformat(),
+    })
+
+def _query_pzem_export_rows(date_filter: str = "today"):
+    wita_today = get_wita_now().strftime("%Y-%m-%d")
+    resolved_date = wita_today if date_filter == "today" else str(date_filter or wita_today)
+    with sqlite3.connect(DB_PATH, timeout=10) as conn:
+        if resolved_date == "all":
+            rows = conn.execute(
+                """
+                SELECT server_time, source,
+                       kiri_v, kiri_i, kiri_p, kiri_e, kiri_f, kiri_pf,
+                       kanan_v, kanan_i, kanan_p, kanan_e, kanan_f, kanan_pf,
+                       total_i, total_p, total_e
+                FROM pzem_records
+                ORDER BY id ASC
+                """
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT server_time, source,
+                       kiri_v, kiri_i, kiri_p, kiri_e, kiri_f, kiri_pf,
+                       kanan_v, kanan_i, kanan_p, kanan_e, kanan_f, kanan_pf,
+                       total_i, total_p, total_e
+                FROM pzem_records
+                WHERE date = ?
+                ORDER BY id ASC
+                """,
+                (resolved_date,),
+            ).fetchall()
+    return resolved_date, rows
+
+@app.route("/api/pzem/export", methods=["GET"])
+def export_pzem_csv():
+    """Exports PZEM-004T power logs as UTF-8 CSV."""
+    date_filter = request.args.get("date", "today")
+    resolved_date, rows = _query_pzem_export_rows(date_filter)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "No", "Waktu Server", "Sumber",
+        "Kiri Tegangan (V)", "Kiri Arus (A)", "Kiri Daya (W)", "Kiri Energi (kWh)", "Kiri Frek (Hz)", "Kiri PF",
+        "Kanan Tegangan (V)", "Kanan Arus (A)", "Kanan Daya (W)", "Kanan Energi (kWh)", "Kanan Frek (Hz)", "Kanan PF",
+        "Total Arus (A)", "Total Daya (W)", "Total Energi (kWh)"
+    ])
+    for idx, r in enumerate(rows, start=1):
+        writer.writerow([idx] + ["" if v is None else v for v in r])
+
+    filename = f"pzem_power_{sanitize_export_token(resolved_date, 'today')}.csv"
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "Content-Type": "text/csv; charset=utf-8",
+        },
+    )
+
+@app.route("/api/pzem/export-excel", methods=["GET"])
+def export_pzem_excel():
+    """Exports PZEM-004T power logs as a styled Excel (.xlsx) workbook."""
+    if not openpyxl:
+        return jsonify({"error": "openpyxl not installed on host"}), 500
+
+    date_filter = request.args.get("date", "today")
+    resolved_date, rows = _query_pzem_export_rows(date_filter)
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "PZEM Power Monitor"
+
+    headers = [
+        "No", "Waktu Server", "Sumber",
+        "Kiri Tegangan (V)", "Kiri Arus (A)", "Kiri Daya (W)", "Kiri Energi (kWh)", "Kiri Frek (Hz)", "Kiri PF",
+        "Kanan Tegangan (V)", "Kanan Arus (A)", "Kanan Daya (W)", "Kanan Energi (kWh)", "Kanan Frek (Hz)", "Kanan PF",
+        "Total Arus (A)", "Total Daya (W)", "Total Energi (kWh)"
+    ]
+    ws.append(headers)
+    ws.row_dimensions[1].height = 24
+
+    font_header = Font(name="Calibri", size=11, bold=True, color="000000")
+    font_data = Font(name="Calibri", size=11, color="000000")
+    fill_header = PatternFill(start_color="E2EFDA", end_color="E2EFDA", fill_type="solid")
+    thin_side = Side(border_style="thin", color="D3D3D3")
+    border_cell = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+    align_center = Alignment(horizontal="center", vertical="center")
+    align_right = Alignment(horizontal="right", vertical="center")
+
+    for col_idx in range(1, len(headers) + 1):
+        c = ws.cell(row=1, column=col_idx)
+        c.font = font_header
+        c.fill = fill_header
+        c.alignment = align_center
+        c.border = border_cell
+
+    for idx, r in enumerate(rows, start=1):
+        row_num = idx + 1
+        ws.append([idx] + list(r))
+        ws.row_dimensions[row_num].height = 20
+        for col_idx in range(1, len(headers) + 1):
+            c = ws.cell(row=row_num, column=col_idx)
+            c.font = font_data
+            c.border = border_cell
+            c.alignment = align_center if col_idx <= 3 else align_right
+
+    widths = {1: 6, 2: 21, 3: 10}
+    for col_idx in range(1, len(headers) + 1):
+        col_letter = openpyxl.utils.get_column_letter(col_idx)
+        ws.column_dimensions[col_letter].width = widths.get(col_idx, 16)
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    filename = f"pzem_power_{sanitize_export_token(resolved_date, 'today')}.xlsx"
+
+    try:
+        return send_file(
+            output,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            as_attachment=True,
+            download_name=filename,
+        )
+    except TypeError:
+        return send_file(
+            output,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            as_attachment=True,
+            attachment_filename=filename,
         )
 
 # Serve React Vite static build

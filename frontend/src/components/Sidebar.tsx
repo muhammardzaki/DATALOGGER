@@ -1,13 +1,15 @@
 import React from 'react';
-import { LayoutGrid, Network, DownloadCloud, Sliders, Radio, Cpu } from 'lucide-react';
+import { LayoutGrid, Network, DownloadCloud, Sliders, Radio, Cpu, Zap } from 'lucide-react';
 
-export type NavTab = 'dashboard' | 'nodes' | 'export' | 'config';
+export type NavTab = 'dashboard' | 'power' | 'nodes' | 'export' | 'config';
 
 interface SidebarProps {
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   onlineNodesCount?: number;
   totalNodesCount?: number;
+  pzemOnline?: boolean;
+  pzemPowerW?: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -15,9 +17,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setActiveTab,
   onlineNodesCount = 16,
   totalNodesCount = 16,
+  pzemOnline = false,
+  pzemPowerW = 0,
 }) => {
   const navItems: { id: NavTab; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutGrid className="w-4 h-4" /> },
+    { id: 'power', label: 'Power Monitor', icon: <Zap className="w-4 h-4" /> },
     { id: 'nodes', label: 'Node Management', icon: <Network className="w-4 h-4" /> },
     { id: 'export', label: 'Export Data', icon: <DownloadCloud className="w-4 h-4" /> },
     { id: 'config', label: 'Cloud Config', icon: <Sliders className="w-4 h-4" /> },
@@ -68,6 +73,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {item.id === 'nodes' && (
                   <span className="ml-auto font-mono text-[10px] bg-surface-container/60 px-1.5 py-0.2 rounded text-on-surface-variant">
                     {onlineNodesCount}/{totalNodesCount}
+                  </span>
+                )}
+                {item.id === 'power' && (
+                  <span
+                    className={`ml-auto font-mono text-[10px] px-1.5 py-0.2 rounded ${
+                      isActive
+                        ? 'bg-white/20 text-white'
+                        : pzemOnline
+                        ? 'bg-amber-100 text-amber-800 font-semibold'
+                        : 'bg-surface-container/60 text-on-surface-variant'
+                    }`}
+                  >
+                    {pzemOnline ? `${pzemPowerW.toFixed(0)}W` : 'PZEM'}
                   </span>
                 )}
               </button>

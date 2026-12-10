@@ -130,4 +130,75 @@ export interface SystemStatus {
   last_raw_lux?: number;
   last_voltage?: number;
   ups?: UpsStatus;
+  pzem_online?: boolean;
+  pzem_total_power_w?: number;
+}
+
+export interface PzemChannelReading {
+  ok: boolean;
+  v: number | null;
+  i: number | null;
+  p: number | null;
+  e: number | null;
+  f: number | null;
+  pf: number | null;
+}
+
+export interface PzemTotalReading {
+  i: number;
+  p: number;
+  e: number;
+}
+
+export interface PzemLiveData {
+  online: boolean;
+  age_sec: number | null;
+  source: 'espnow' | 'http' | 'mqtt' | 'serial' | 'none' | string;
+  last_seen: string | null;
+  last_seen_iso: string | null;
+  packets_received: number;
+  kiri: PzemChannelReading;
+  kanan: PzemChannelReading;
+  total: PzemTotalReading;
+  mqtt_enabled: boolean;
+  mqtt_connected: boolean;
+  mqtt_broker: string;
+  serial_connected: boolean;
+  serial_port: string | null;
+  pending_cmd: string | null;
+  last_cmd: string | null;
+  last_cmd_time: string | null;
+  last_event: string | null;
+}
+
+export interface PzemHistoryPoint {
+  timestamp: string;
+  server_time: string;
+  formattedTime: string;
+  kiri_v: number | null;
+  kiri_i: number | null;
+  kiri_p: number;
+  kiri_e: number | null;
+  kiri_pf: number | null;
+  kanan_v: number | null;
+  kanan_i: number | null;
+  kanan_p: number;
+  kanan_e: number | null;
+  kanan_pf: number | null;
+  total_i: number;
+  total_p: number;
+  total_e: number;
+}
+
+export interface PzemHistoryResponse {
+  success: boolean;
+  range: '15M' | '1H' | '6H' | '24H';
+  points: PzemHistoryPoint[];
+  summary: {
+    avg_power_w: number;
+    max_power_w: number;
+    min_power_w: number;
+    latest_energy_kwh: number;
+    count: number;
+  };
 }
