@@ -6,9 +6,10 @@
  *   3. Menerima perintah Reset kWh (RESET_KIRI / RESET_KANAN / RESET_ALL) dari Web Dashboard via Master ESP32
  *   4. USB Serial (115200 baud) tetap mencetak JSON & menerima perintah RESET_* secara lokal untuk debug
  *
- * Wiring (via Level Converter MH):
- *   PZEM-1 (Kiri)  -> Serial1: RX1 = GPIO18 (dari RXO kiri),  TX1 = GPIO19 (ke TXI kiri)
- *   PZEM-2 (Kanan) -> Serial2: RX2 = GPIO16 (dari RXO kanan), TX2 = GPIO17 (ke TXI kanan)
+ * Wiring langsung ESP32 <-> PZEM-004T v4.0 (tanpa Level Converter MH):
+ *   Daya (aman 3.3V): 3V3 ESP32 -> 5V/VCC kedua PZEM, GND -> GND kedua PZEM
+ *   PZEM-1 (Kiri)  -> Serial1: RX1 = GPIO18 (<- TX PZEM-1),  TX1 = GPIO19 (-> RX PZEM-1)
+ *   PZEM-2 (Kanan) -> Serial2: RX2 = GPIO16 (<- TX PZEM-2),  TX2 = GPIO17 (-> RX PZEM-2)
  *
  * Library Arduino IDE yang perlu diinstall (Library Manager):
  *   - "PZEM004Tv30" by Jakub Mandula
@@ -193,6 +194,10 @@ String buildLocalDebugJson(const PzemReading& kiri, const PzemReading& kanan) {
 void setup() {
   Serial.begin(115200);
   delay(400);
+
+  // Inisialisasi eksplisit UART1 & UART2 (menghindari bug remapping pin pada ESP32 Core)
+  Serial1.begin(9600, SERIAL_8N1, PIN_KIRI_RX, PIN_KIRI_TX);
+  Serial2.begin(9600, SERIAL_8N1, PIN_KANAN_RX, PIN_KANAN_TX);
 
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
