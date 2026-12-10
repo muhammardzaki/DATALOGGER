@@ -100,8 +100,8 @@ static uint16_t modbusCRC16(const uint8_t* data, size_t len) {
   return crc;
 }
 
-static bool queryPzemOnce(HardwareSerial& port, uint8_t addr, PzemReading& out) {
-  uint8_t req[8] = {addr, 0x04, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00};
+static bool queryPzemOnce(HardwareSerial& port, uint8_t reqAddr, PzemReading& out, uint8_t& respAddr, uint8_t* dbgBuf, int& dbgLen) {
+  uint8_t req[8] = {reqAddr, 0x04, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00};
   uint16_t crc = modbusCRC16(req, 6);
   req[6] = crc & 0xFF;
   req[7] = (crc >> 8) & 0xFF;
@@ -119,23 +119,28 @@ static bool queryPzemOnce(HardwareSerial& port, uint8_t addr, PzemReading& out) 
     if (port.available()) {
       buf[len++] = (uint8_t)port.read();
       lastRx = millis();
-      if (len >= 25 && buf[0] == addr && buf[1] == 0x04 && buf[2] == 0x14) {
+      if (len >= 25 && (reqAddr == 0xF8 || buf[0] == reqAddr) && buf[1] == 0x04 && buf[2] == 0x14) {
         break;
       }
-    } else if (len > 0 && (millis() - lastRx > 45)) {
-      if (len >= 25) break;
+    } else if (len >= 25 && (millis() - lastRx > 45)) {
+      break;
     }
   }
 
+  dbgLen = (len > 32) ? 32 : len;
+  if (dbgBuf && dbgLen > 0) memcpy(dbgBuf, buf, dbgLen);
+
   if (len < 25) return false;
 
-  // Cari frame 25 byte valid dengan header [addr, 0x04, 0x14] dan CRC-16 cocok
+  // Cari frame 25 byte valid dengan header [addr/any-on-0xF8, 0x04, 0x14] dan CRC-16 cocok
   for (int off = 0; off <= len - 25; off++) {
     const uint8_t* f = &buf[off];
-    if (f[0] != addr || f[1] != 0x04 || f[2] != 0x14) continue;
+    if (reqAddr != 0xF8 && f[0] != reqAddr) continue;
+    if (f[1] != 0x04 || f[2] != 0x14) continue;
     uint16_t rxCrc = (uint16_t)f[23] | ((uint16_t)f[24] << 8);
     if (rxCrc != modbusCRC16(f, 23)) continue;
 
+    respAddr      = f[0];
     out.voltage   = ((uint16_t)f[3] << 8 | f[4]) / 10.0f;
     out.current   = (((uint32_t)f[7] << 24) | ((uint32_t)f[8] << 16) | ((uint32_t)f[5] << 8) | f[6]) / 1000.0f;
     out.power     = (((uint32_t)f[11] << 24) | ((uint32_t)f[12] << 16) | ((uint32_t)f[9] << 8) | f[10]) / 10.0f;
@@ -148,16 +153,36 @@ static bool queryPzemOnce(HardwareSerial& port, uint8_t addr, PzemReading& out) 
   return false;
 }
 
-static PzemReading readPzemModbus(HardwareSerial& port, uint8_t& cachedAddr) {
+static PzemReading readPzemModbus(HardwareSerial& port, const char* label, uint8_t& cachedAddr) {
   PzemReading r = emptyReading();
-  if (queryPzemOnce(port, cachedAddr, r)) {
+  uint8_t dbgBuf[32];
+  int dbgLen = 0;
+  uint8_t respAddr = cachedAddr;
+
+  if (queryPzemOnce(port, cachedAddr, r, respAddr, dbgBuf, dbgLen)) {
+    cachedAddr = respAddr;
     return r;
   }
   uint8_t altAddr = (cachedAddr == 0xF8) ? 0x01 : 0xF8;
-  if (queryPzemOnce(port, altAddr, r)) {
-    cachedAddr = altAddr;
+  uint8_t altDbg[32];
+  int altLen = 0;
+  if (queryPzemOnce(port, altAddr, r, respAddr, altDbg, altLen)) {
+    cachedAddr = respAddr;
     return r;
   }
+
+  // Log diagnostik ringkas di Serial USB lokal bila gagal baca
+  Serial.printf("[DBG %s] addr=0x%02X rx=%d", label, cachedAddr, dbgLen);
+  if (dbgLen > 0) {
+    Serial.print(" hex=");
+    for (int i = 0; i < dbgLen; i++) Serial.printf("%02X ", dbgBuf[i]);
+  }
+  Serial.printf(" | alt=0x%02X rx=%d", altAddr, altLen);
+  if (altLen > 0) {
+    Serial.print(" hex=");
+    for (int i = 0; i < altLen; i++) Serial.printf("%02X ", altDbg[i]);
+  }
+  Serial.println();
   return emptyReading();
 }
 
@@ -331,8 +356,8 @@ void loop() {
   if (now - lastReadMs >= READ_INTERVAL_MS) {
     lastReadMs = now;
 
-    PzemReading kiri  = readPzemModbus(Serial1, addrKiri);
-    PzemReading kanan = readPzemModbus(Serial2, addrKanan);
+    PzemReading kiri  = readPzemModbus(Serial1, "KIRI_18_19", addrKiri);
+    PzemReading kanan = readPzemModbus(Serial2, "KANAN_16_17", addrKanan);
 
     txPacket.id          = PZEM_NODE_ID;
     txPacket.kiri_ok     = kiri.ok ? 1 : 0;
