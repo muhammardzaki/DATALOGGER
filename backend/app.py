@@ -3267,8 +3267,8 @@ def export_pzem_csv():
     writer = csv.writer(output)
     writer.writerow([
         "No", "Waktu Server", "Sumber",
-        "Zona Belakang Tegangan (V)", "Zona Belakang Arus (A)", "Zona Belakang Daya (W)", "Zona Belakang Energi (kWh)", "Zona Belakang Frek (Hz)", "Zona Belakang PF",
         "Zona Depan Tegangan (V)", "Zona Depan Arus (A)", "Zona Depan Daya (W)", "Zona Depan Energi (kWh)", "Zona Depan Frek (Hz)", "Zona Depan PF",
+        "Zona Belakang Tegangan (V)", "Zona Belakang Arus (A)", "Zona Belakang Daya (W)", "Zona Belakang Energi (kWh)", "Zona Belakang Frek (Hz)", "Zona Belakang PF",
         "Total Arus (A)", "Total Daya (W)", "Total Energi (kWh)"
     ])
     for idx, r in enumerate(rows, start=1):
@@ -3299,8 +3299,8 @@ def export_pzem_excel():
 
     headers = [
         "No", "Waktu Server", "Sumber",
-        "Zona Belakang Tegangan (V)", "Zona Belakang Arus (A)", "Zona Belakang Daya (W)", "Zona Belakang Energi (kWh)", "Zona Belakang Frek (Hz)", "Zona Belakang PF",
         "Zona Depan Tegangan (V)", "Zona Depan Arus (A)", "Zona Depan Daya (W)", "Zona Depan Energi (kWh)", "Zona Depan Frek (Hz)", "Zona Depan PF",
+        "Zona Belakang Tegangan (V)", "Zona Belakang Arus (A)", "Zona Belakang Daya (W)", "Zona Belakang Energi (kWh)", "Zona Belakang Frek (Hz)", "Zona Belakang PF",
         "Total Arus (A)", "Total Daya (W)", "Total Energi (kWh)"
     ]
     ws.append(headers)
