@@ -320,7 +320,7 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
   return (
     <div className="space-y-6 font-sans">
       {/* 1. Header & Today's Export Actions */}
-      <div className="bg-white p-5 rounded-lg shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white p-3.5 sm:p-5 rounded-lg shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -340,7 +340,7 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
           <button
             type="button"
             onClick={handleDownloadTodayExcel}
-            className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white px-4 py-2.5 rounded-md font-semibold text-xs tracking-wide transition-all shadow-sm flex items-center gap-2 border border-emerald-700"
+            className="w-full sm:w-auto touch-target bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white px-4 py-2.5 rounded-md font-semibold text-xs tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 border border-emerald-700"
           >
             {downloadingTodayExcel ? (
               <>
@@ -358,7 +358,7 @@ export const ExportDataView: React.FC<ExportDataViewProps> = () => {
           <button
             type="button"
             onClick={handleDownloadTodayCsv}
-            className="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-4 py-2.5 rounded-md font-semibold text-xs tracking-wide transition-all shadow-sm flex items-center gap-2 border border-blue-700"
+            className="w-full sm:w-auto touch-target bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-4 py-2.5 rounded-md font-semibold text-xs tracking-wide transition-all shadow-sm flex items-center justify-center gap-2 border border-blue-700"
           >
             {downloadingTodayCsv ? (
               <>

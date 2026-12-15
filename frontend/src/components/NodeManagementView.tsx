@@ -172,7 +172,7 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Title & Fleet Health Summary */}
-      <div className="bg-surface-container-lowest p-5 rounded shadow-sm border border-outline-variant/30 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+      <div className="bg-surface-container-lowest p-3.5 sm:p-5 rounded shadow-sm border border-outline-variant/30 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 bg-primary"></span>
@@ -218,7 +218,7 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
           </div>
 
           {/* Quick Bulk Action Buttons */}
-          <div className="flex items-center gap-1.5 ml-0 sm:ml-2">
+          <div className="flex flex-wrap items-center gap-1.5 ml-0 sm:ml-2">
             <button
               onClick={handleDisableUnavailable}
               disabled={actionLoading !== null}
@@ -412,7 +412,7 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
           </div>
 
           {/* Type Filter */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-on-surface-variant" />
             {(['all', 'indoor', 'ceiling', 'outdoor'] as const).map((t) => (
               <button
@@ -432,20 +432,26 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
       </div>
 
       {/* Table of Nodes */}
-      <div className="bg-surface-container-lowest rounded shadow-sm border border-outline-variant/30 overflow-x-auto">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Daftar 16 node sensor"
+        className="node-table-wrapper bg-surface-container-lowest rounded shadow-sm border border-outline-variant/30"
+      >
         <table className="w-full text-left font-mono text-xs">
-          <thead className="bg-surface-container-low/70 border-b border-outline-variant/30 text-on-surface-variant text-[11px] uppercase tracking-wider">
+          <caption className="sr-only">Daftar status dan konfigurasi 16 node sensor</caption>
+          <thead className="bg-surface-container-low/95 border-b border-outline-variant/30 text-on-surface-variant text-[11px] uppercase tracking-wider">
             <tr>
-              <th className="py-3 px-4">Channel ID</th>
-              <th className="py-3 px-4">Tag / Nama</th>
-              <th className="py-3 px-4">Sensor IC</th>
-              <th className="py-3 px-4">Power</th>
-              <th className="py-3 px-4">MAC Address</th>
-              <th className="py-3 px-4">RSSI</th>
-              <th className="py-3 px-4">Last Rx</th>
-              <th className="py-3 px-4 text-right">Live Lux</th>
-              <th className="py-3 px-4 text-center">Status</th>
-              <th className="py-3 px-4 text-center">Kontrol Node</th>
+              <th scope="col" className="py-3 px-4">Channel ID</th>
+              <th scope="col" className="py-3 px-4">Tag / Nama</th>
+              <th scope="col" className="py-3 px-4">Sensor IC</th>
+              <th scope="col" className="py-3 px-4">Power</th>
+              <th scope="col" className="py-3 px-4">MAC Address</th>
+              <th scope="col" className="py-3 px-4">RSSI</th>
+              <th scope="col" className="py-3 px-4">Last Rx</th>
+              <th scope="col" className="py-3 px-4 text-right">Live Lux</th>
+              <th scope="col" className="py-3 px-4 text-center">Status</th>
+              <th scope="col" className="py-3 px-4 text-center">Kontrol Node</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-outline-variant/20">
@@ -484,8 +490,8 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
                       : 'hover:bg-slate-50'
                   }`}
                 >
-                  {/* Channel ID */}
-                  <td className="py-2.5 px-4 font-bold flex items-center gap-2">
+                  {/* Channel ID (row header for responsive sticky/stacked card) */}
+                  <th scope="row" className="py-2.5 px-4 font-bold flex items-center gap-2 whitespace-nowrap">
                     <span
                       className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                       style={{ backgroundColor: !isEnabled ? '#94a3b8' : isOnline ? node.color : '#cbd5e1' }}
@@ -496,7 +502,7 @@ export const NodeManagementView: React.FC<NodeManagementViewProps> = ({
                     >
                       {node.id.replace('_', '-')}
                     </span>
-                  </td>
+                  </th>
 
                   {/* Name */}
                   <td className="py-2.5 px-4 text-on-surface font-sans font-medium text-xs max-w-xs truncate">

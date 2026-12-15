@@ -264,7 +264,7 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Bar */}
-      <div className="bg-surface-container-lowest p-4 rounded shadow-sm border border-outline-variant/30 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-surface-container-lowest p-3.5 sm:p-4 rounded shadow-sm border border-outline-variant/30 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-600">
             <Zap className="w-5 h-5" />
@@ -451,7 +451,7 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
       </div>
 
       {/* Power Trend Chart */}
-      <div className="bg-surface-container-lowest p-4 rounded shadow-sm border border-outline-variant/30">
+      <div className="bg-surface-container-lowest p-3.5 sm:p-4 rounded shadow-sm border border-outline-variant/30">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4 text-primary" />
@@ -515,7 +515,7 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="h-72 w-full">
+          <div className="h-60 sm:h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={history.points} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
                 <defs>

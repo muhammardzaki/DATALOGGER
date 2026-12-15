@@ -57,13 +57,13 @@ export const SerialMonitorModal: React.FC<SerialMonitorModalProps> = ({ isOpen, 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-slate-950 text-slate-100 rounded-lg shadow-2xl border border-slate-800 w-full max-w-3xl flex flex-col max-h-[85vh] font-mono text-xs overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-slate-950 text-slate-100 rounded-lg shadow-2xl border border-slate-800 w-full max-w-3xl flex flex-col max-h-[90dvh] font-mono text-xs overflow-hidden">
         {/* Terminal Header */}
-        <div className="bg-slate-900 px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-emerald-400" />
-            <span className="font-bold text-sm text-slate-100">
+        <div className="bg-slate-900 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <Terminal className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <span className="font-bold text-xs sm:text-sm text-slate-100 truncate">
               Hardware Serial Monitor ({port})
             </span>
             <span
@@ -78,21 +78,23 @@ export const SerialMonitorModal: React.FC<SerialMonitorModalProps> = ({ isOpen, 
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 ml-auto">
             <span className="text-[10px] text-slate-400">
               RX Packets: <strong className="text-emerald-400">{packetsCount}</strong>
             </span>
             <button
+              type="button"
               onClick={onClose}
-              className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors"
+              aria-label="Tutup serial monitor"
+              className="touch-target inline-flex items-center justify-center text-slate-400 hover:text-white p-1.5 rounded hover:bg-slate-800 transition-colors"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {/* Terminal Output Area */}
-        <div className="flex-1 p-4 overflow-y-auto bg-slate-950/90 font-mono text-[11px] leading-relaxed space-y-1 select-text">
+        <div className="flex-1 p-3 sm:p-4 overflow-y-auto bg-slate-950/90 font-mono text-[11px] leading-relaxed space-y-1 select-text">
           {logs.length === 0 ? (
             <div className="text-slate-500 py-6 text-center">
               Listening for incoming serial stream on {port}...
@@ -103,7 +105,7 @@ export const SerialMonitorModal: React.FC<SerialMonitorModalProps> = ({ isOpen, 
               return (
                 <div
                   key={idx}
-                  className={`py-0.5 px-1.5 rounded ${
+                  className={`py-0.5 px-1.5 rounded break-all ${
                     isRx
                       ? 'bg-slate-900 text-emerald-300 font-medium border-l-2 border-emerald-500'
                       : 'text-slate-400'
@@ -118,7 +120,7 @@ export const SerialMonitorModal: React.FC<SerialMonitorModalProps> = ({ isOpen, 
 
         {/* Injection / Test Strip */}
         <div className="bg-slate-900 p-3 border-t border-slate-800 flex flex-col gap-2">
-          <div className="flex items-center justify-between text-[11px] text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-400">
             <span>Direct Packet Injection (Test Simulation):</span>
             {injectStatus && (
               <span className="text-emerald-400 font-bold">{injectStatus}</span>
@@ -129,14 +131,15 @@ export const SerialMonitorModal: React.FC<SerialMonitorModalProps> = ({ isOpen, 
               type="text"
               value={testPayload}
               onChange={(e) => setTestPayload(e.target.value)}
-              className="flex-1 bg-slate-950 border border-slate-700 px-3 py-1.5 rounded text-slate-200 text-xs font-mono focus:outline-hidden focus:border-emerald-500"
+              className="min-w-0 flex-1 bg-slate-950 border border-slate-700 px-3 py-1.5 rounded text-slate-200 text-xs font-mono focus:outline-hidden focus:border-emerald-500"
               placeholder='{"id": 7, "lux": 55.58, "voltage": 3.74}'
             />
             <button
+              type="button"
               onClick={handleInject}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded font-bold text-xs flex items-center gap-1.5 transition-colors"
+              className="touch-target bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded font-bold text-xs flex items-center gap-1.5 transition-colors shrink-0"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
               <span>SEND</span>
             </button>
           </div>

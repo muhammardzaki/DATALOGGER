@@ -128,8 +128,8 @@ export const DiurnalChart: React.FC<DiurnalChartProps> = ({
     if (!currentPoint) return null;
 
     return (
-      <div className="bg-surface-container-lowest/98 backdrop-blur-md p-3.5 rounded shadow-xl border border-outline-variant/40 text-left z-50 max-w-2xl font-mono">
-        <div className="flex items-center justify-between pb-2 mb-2 border-b border-outline-variant/30 text-xs">
+      <div className="bg-surface-container-lowest/98 backdrop-blur-md p-3.5 rounded shadow-xl border border-outline-variant/40 text-left z-50 max-w-[88vw] sm:max-w-2xl max-h-[55svh] overflow-y-auto font-mono">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-outline-variant/30 text-xs">
           <div className="flex items-center gap-2">
             <span className="font-bold text-primary text-sm mono-num">
               T = {currentPoint.formattedTime} WITA
@@ -150,7 +150,7 @@ export const DiurnalChart: React.FC<DiurnalChartProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-x-4 gap-y-1 text-[11px]">
           {/* Column 1: Indoor Node 01-07 */}
-          <div className="flex flex-col gap-1 border-r border-outline-variant/20 pr-2">
+          <div className="flex flex-col gap-1 md:border-r md:border-outline-variant/20 md:pr-2">
             <div className="text-[10px] uppercase font-bold text-primary pb-0.5 border-b border-outline-variant/20 mb-0.5">
               Workstations & Labs (01-07)
             </div>
@@ -182,7 +182,7 @@ export const DiurnalChart: React.FC<DiurnalChartProps> = ({
           </div>
 
           {/* Column 2: Indoor Node 08-10 & Ceiling 11-13 */}
-          <div className="flex flex-col gap-1 border-r border-outline-variant/20 pr-2">
+          <div className="flex flex-col gap-1 md:border-r md:border-outline-variant/20 md:pr-2">
             <div className="text-[10px] uppercase font-bold text-teal-700 pb-0.5 border-b border-outline-variant/20 mb-0.5">
               Wells & Ceiling (08-13)
             </div>
@@ -329,12 +329,12 @@ export const DiurnalChart: React.FC<DiurnalChartProps> = ({
       </div>
 
       {/* Main Chart Area */}
-      <div className="p-4 relative bg-surface-container-lowest">
-        <div className="w-full h-[420px]">
+      <div className="p-2 sm:p-4 relative bg-surface-container-lowest">
+        <div className="w-full h-[280px] sm:h-[360px] lg:h-[420px]">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart
               data={chartData}
-              margin={{ top: 25, right: 35, left: 10, bottom: 25 }}
+              margin={{ top: 20, right: 16, left: 0, bottom: 16 }}
             >
               <CartesianGrid strokeDasharray="2 2" stroke="#E5EEFF" vertical={true} />
 
@@ -456,7 +456,7 @@ export const DiurnalChart: React.FC<DiurnalChartProps> = ({
             <span className="font-bold text-on-surface">16 CHANNELS SELECTOR (CLICK TO TOGGLE TRACE):</span>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
             <button
               onClick={handleSelectAll}
               className="text-primary hover:underline font-bold"

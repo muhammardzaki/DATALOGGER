@@ -2,13 +2,56 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
 @layer base {
+  html {
+    scroll-padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
+  }
+
+  @media (max-width: 1023.98px) {
+    html {
+      scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
   html, body {
     margin: 0;
     padding: 0;
     background-color: #f8f9ff;
     color: #0b1c30;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  body {
+    overflow-wrap: break-word;
+  }
+
+  :where(a, code) {
+    overflow-wrap: anywhere;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  @media (pointer: coarse) {
+    .touch-target {
+      min-block-size: var(--target-size);
+      min-inline-size: var(--target-size);
+    }
   }
 
   /* Custom subtle scrollbar */
@@ -193,4 +236,208 @@ dialog.node-inspect-dialog::backdrop {
   backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* Mobile Header & Bottom Nav safe-area insets */
+.mobile-safe-header {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+
+.mobile-bottom-nav {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.25rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.25rem, env(safe-area-inset-right, 0px));
+}
+
+/* Native top-layer swipe-to-close Navigation Drawer (mobile < 1024px) */
+.mobile-drawer {
+  --drawer-width: min(20em, 80dvw, 100dvw - 24px);
+  --drawer-backdrop: 0;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+
+.mobile-drawer::backdrop {
+  background: #0b1c30;
+  opacity: calc(var(--drawer-backdrop) / 2);
+}
+
+.mobile-drawer-scroller {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--drawer-width) 100%;
+  overflow-x: scroll;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+
+.mobile-drawer-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-drawer-scroller {
+    scroll-behavior: smooth;
+  }
+}
+
+.mobile-drawer-scroller::after {
+  content: '';
+  scroll-snap-align: end;
+  scroll-initial-target: nearest;
+}
+
+.mobile-drawer-sheet {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100svh;
+  overflow-y: auto;
+  scroll-snap-align: start;
+  scrollbar-width: none;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.mobile-drawer-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .mobile-drawer {
+    timeline-scope: --drawer-fade;
+    animation: fade-drawer-backdrop linear both;
+    animation-timeline: --drawer-fade;
+  }
+
+  .mobile-drawer-scroller {
+    scroll-timeline: --drawer-fade x;
+  }
+
+  @property --drawer-backdrop {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @keyframes fade-drawer-backdrop {
+    0% { --drawer-backdrop: 1; }
+    100% { --drawer-backdrop: 0; }
+  }
+}
+
+/* Container-query responsive Node Management table */
+.node-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.node-table-wrapper table {
+  border-collapse: separate;
+  border-spacing: 0;
+  --label-2: "Tag / Nama";
+  --label-3: "Sensor IC";
+  --label-4: "Power";
+  --label-5: "MAC Address";
+  --label-6: "RSSI";
+  --label-7: "Last Rx";
+  --label-8: "Live Lux";
+  --label-9: "Status";
+  --label-10: "Kontrol Node";
+}
+
+.node-table-wrapper thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.node-table-wrapper tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  background: #ffffff;
+  text-align: left;
+}
+
+@container (width < 720px) {
+  .node-table-wrapper table,
+  .node-table-wrapper thead,
+  .node-table-wrapper tbody,
+  .node-table-wrapper tr,
+  .node-table-wrapper th,
+  .node-table-wrapper td {
+    display: block;
+  }
+
+  .node-table-wrapper thead {
+    display: none;
+  }
+
+  .node-table-wrapper tbody {
+    padding: 0.25rem 0;
+  }
+
+  .node-table-wrapper tbody tr {
+    margin: 0.75rem;
+    border: 1px solid rgba(196, 197, 215, 0.55);
+    border-radius: 0.5rem;
+    overflow: hidden;
+    background: #ffffff;
+  }
+
+  .node-table-wrapper tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: #f1f5f9;
+    border-bottom: 1px solid rgba(196, 197, 215, 0.45);
+    padding: 0.625rem 0.875rem;
+  }
+
+  .node-table-wrapper tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    text-align: right;
+    padding: 0.5rem 0.875rem;
+    max-width: none;
+    border-bottom: 1px solid rgba(226, 232, 240, 0.65);
+  }
+
+  .node-table-wrapper tbody td:last-child {
+    border-bottom: 0;
+  }
+
+  .node-table-wrapper tbody td::before {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .node-table-wrapper tbody td:nth-child(2)::before { content: var(--label-2); }
+  .node-table-wrapper tbody td:nth-child(3)::before { content: var(--label-3); }
+  .node-table-wrapper tbody td:nth-child(4)::before { content: var(--label-4); }
+  .node-table-wrapper tbody td:nth-child(5)::before { content: var(--label-5); }
+  .node-table-wrapper tbody td:nth-child(6)::before { content: var(--label-6); }
+  .node-table-wrapper tbody td:nth-child(7)::before { content: var(--label-7); }
+  .node-table-wrapper tbody td:nth-child(8)::before { content: var(--label-8); }
+  .node-table-wrapper tbody td:nth-child(9)::before { content: var(--label-9); }
+  .node-table-wrapper tbody td:nth-child(10)::before { content: var(--label-10); }
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Zap, ArrowRight } from 'lucide-react';
-import { Sidebar } from './components/Sidebar';
+import { Sidebar, MobileBottomNav } from './components/Sidebar';
 import type { NavTab } from './components/Sidebar';
 import { Header } from './components/Header';
 import { Subheader } from './components/Subheader';
@@ -54,6 +54,7 @@ export function App() {
   const [pollingInterval, setPollingInterval] = useState(3); // 3s for fast live updates during sensor testing
   const [secondsUntilPoll, setSecondsUntilPoll] = useState(3);
   const [pzemLive, setPzemLive] = useState<PzemLiveData>(DEFAULT_PZEM_LIVE);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const loadPzem = useCallback(async () => {
     try {
@@ -131,7 +132,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-surface flex text-on-surface">
-      {/* Left Sidebar (fixed 64 = 16rem) */}
+      {/* Left Sidebar (desktop fixed) + Mobile Drawer */}
       <Sidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -139,10 +140,12 @@ export function App() {
         totalNodesCount={systemStatus.total_nodes}
         pzemOnline={pzemLive.online}
         pzemPowerW={pzemLive.total.p}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
 
-      {/* Main Content Area (offset by pl-64) */}
-      <div className="pl-64 flex-1 flex flex-col min-w-0">
+      {/* Main Content Area (offset by lg:pl-64) */}
+      <div className="pl-0 lg:pl-64 flex-1 flex flex-col min-w-0">
         {/* Top Header Bar */}
         <Header
           timeRange={timeRange}
@@ -150,10 +153,12 @@ export function App() {
           onlineCount={systemStatus.active_nodes}
           totalCount={systemStatus.total_nodes}
           ups={systemStatus.ups}
+          isMenuOpen={isMobileMenuOpen}
+          onOpenMenu={() => setIsMobileMenuOpen(true)}
         />
 
         {/* View Content Area */}
-        <main className="w-full pt-14 bg-surface min-h-screen pb-12">
+        <main className="w-full pt-14 bg-surface min-h-dvh pb-24 lg:pb-12">
           {/* Subheader / Control Strip */}
           <Subheader
             onSync={handleManualSync}
@@ -171,7 +176,7 @@ export function App() {
           />
 
           {/* Primary View Container */}
-          <div className="px-6 space-y-6">
+          <div className="px-3 sm:px-6 space-y-4 sm:space-y-6">
             {activeTab === 'dashboard' && (
               <>
                 {/* 1. Global KPI Metrics (4 Cards) */}
@@ -234,13 +239,13 @@ export function App() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-4 w-full lg:w-auto font-mono text-xs">
                       <div className="px-3 py-1.5 rounded bg-surface-container-low border border-outline-variant/25">
                         <span className="text-[10px] text-on-surface-variant block">LAMPU ZONA DEPAN</span>
                         <span className="font-bold text-blue-700 mono-num">
                           {pzemLive.kiri.p !== null ? `${pzemLive.kiri.p.toFixed(1)} W` : '— W'}
                         </span>
-                        <span className="text-[10px] text-on-surface-variant ml-1.5 mono-num">
+                        <span className="text-[10px] text-on-surface-variant block sm:inline sm:ml-1.5 mono-num">
                           ({pzemLive.kiri.i !== null ? `${pzemLive.kiri.i.toFixed(2)} A` : '—'} •{' '}
                           {pzemLive.kiri.e !== null ? `${pzemLive.kiri.e.toFixed(3)} kWh` : '—'})
                         </span>
@@ -251,28 +256,31 @@ export function App() {
                         <span className="font-bold text-teal-700 mono-num">
                           {pzemLive.kanan.p !== null ? `${pzemLive.kanan.p.toFixed(1)} W` : '— W'}
                         </span>
-                        <span className="text-[10px] text-on-surface-variant ml-1.5 mono-num">
+                        <span className="text-[10px] text-on-surface-variant block sm:inline sm:ml-1.5 mono-num">
                           ({pzemLive.kanan.i !== null ? `${pzemLive.kanan.i.toFixed(2)} A` : '—'} •{' '}
                           {pzemLive.kanan.e !== null ? `${pzemLive.kanan.e.toFixed(3)} kWh` : '—'})
                         </span>
                       </div>
 
-                      <div className="px-3 py-1.5 rounded bg-amber-50 border border-amber-200">
+                      <div className="col-span-2 sm:col-span-1 px-3 py-1.5 rounded bg-amber-50 border border-amber-200 flex items-center justify-between sm:block">
                         <span className="text-[10px] text-amber-800 block font-semibold">TOTAL DAYA</span>
-                        <span className="font-bold text-amber-900 mono-num">
-                          {pzemLive.total.p.toFixed(1)} W
-                        </span>
-                        <span className="text-[10px] text-amber-800 ml-1.5 mono-num">
-                          • {pzemLive.total.e.toFixed(3)} kWh
-                        </span>
+                        <div>
+                          <span className="font-bold text-amber-900 mono-num">
+                            {pzemLive.total.p.toFixed(1)} W
+                          </span>
+                          <span className="text-[10px] text-amber-800 ml-1.5 mono-num">
+                            • {pzemLive.total.e.toFixed(3)} kWh
+                          </span>
+                        </div>
                       </div>
 
                       <button
+                        type="button"
                         onClick={() => setActiveTab('power')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-primary-container hover:bg-primary text-white font-mono text-xs font-semibold shadow-xs transition-all"
+                        className="col-span-2 sm:w-auto touch-target inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-primary-container hover:bg-primary text-white font-mono text-xs font-semibold shadow-xs transition-all"
                       >
                         Buka Power Monitor
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -314,6 +322,14 @@ export function App() {
           </div>
         </main>
       </div>
+
+      {/* Mobile Persistent Bottom Navigation Bar (< 1024px) */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        pzemOnline={pzemLive.online}
+        pzemPowerW={pzemLive.total.p}
+      />
 
       {/* Hardware Serial Monitor Modal */}
       <SerialMonitorModal

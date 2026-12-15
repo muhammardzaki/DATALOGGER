@@ -230,14 +230,14 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
   return (
     <div className="bg-surface-container-lowest rounded-lg shadow-sm border border-outline-variant/30 overflow-hidden font-sans">
       {/* Header Bar */}
-      <div className="bg-slate-900 text-white px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="p-1.5 rounded-md bg-teal-500/20 text-teal-300 border border-teal-500/30">
-            <Sliders className="w-5 h-5 text-teal-400" />
+      <div className="bg-slate-900 text-white px-3.5 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-1.5 rounded-md bg-teal-500/20 text-teal-300 border border-teal-500/30 shrink-0">
+            <Sliders className="w-5 h-5 text-teal-400" aria-hidden="true" />
           </div>
-          <div>
-            <h3 className="font-bold text-sm tracking-tight text-white flex items-center gap-2">
-              Kontrol Daya Lampu Dimmer Plafon (Node 11 & Node 12)
+          <div className="min-w-0">
+            <h3 className="font-bold text-sm tracking-tight text-white flex flex-wrap items-center gap-2">
+              <span>Kontrol Daya Lampu Dimmer Plafon (Node 11 & Node 12)</span>
               <span className="font-mono text-[10px] bg-teal-950 text-teal-300 border border-teal-700/60 px-2 py-0.5 rounded font-semibold">
                 ESP-NOW BROADCAST
               </span>
@@ -249,13 +249,13 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
         </div>
 
         {/* Command string preview badge */}
-        <div className="font-mono text-[11px] bg-slate-950 px-3 py-1.5 rounded border border-slate-800 text-emerald-400 flex items-center gap-2">
+        <div className="font-mono text-[11px] bg-slate-950 px-3 py-1.5 rounded border border-slate-800 text-emerald-400 flex items-center gap-2 self-start sm:self-auto">
           <span className="text-slate-500">Payload:</span>
           <span className="font-bold">{commandPreview}</span>
         </div>
       </div>
 
-      <div className="p-5 space-y-5">
+      <div className="p-3.5 sm:p-5 space-y-5">
         {/* Step 1: Select Target Dimmer Node */}
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-2 font-mono uppercase tracking-wider">
@@ -674,14 +674,14 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {/* Node 11 Calibration Card */}
             <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3 shadow-2xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="font-mono font-bold text-xs text-slate-900">Node 11 (Ceiling Zone Back)</div>
                   <div className="text-[10px] text-slate-500 font-mono">
                     Aktif: {Number(n11MinLux || 0).toFixed(2)} – {Number(n11MaxLux || 0).toFixed(2)} lx
                   </div>
                 </div>
-                <span className="font-mono text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+                <span className="font-mono text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200 break-all">
                   SET_LUX,11,{Number(n11MinLux || 0).toFixed(2)},{Number(n11MaxLux || 0).toFixed(2)}
                 </span>
               </div>
@@ -750,14 +750,14 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
 
             {/* Node 12 Calibration Card */}
             <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3 shadow-2xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="font-mono font-bold text-xs text-slate-900">Node 12 (Ceiling Zone Front)</div>
                   <div className="text-[10px] text-slate-500 font-mono">
                     Aktif: {Number(n12MinLux || 0).toFixed(2)} – {Number(n12MaxLux || 0).toFixed(2)} lx
                   </div>
                 </div>
-                <span className="font-mono text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+                <span className="font-mono text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200 break-all">
                   SET_LUX,12,{Number(n12MinLux || 0).toFixed(2)},{Number(n12MaxLux || 0).toFixed(2)}
                 </span>
               </div>
@@ -858,7 +858,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
                 <Clock className="w-4 h-4" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-slate-800 font-mono uppercase tracking-wider flex items-center gap-2">
+                <h4 className="text-xs font-bold text-slate-800 font-mono uppercase tracking-wider flex flex-wrap items-center gap-2">
                   4. Mode & Interval Pengambilan Waktu
                   <span className="text-[10px] bg-teal-100 text-teal-800 font-bold px-1.5 py-0.2 rounded">
                     NODE 11 & 12
@@ -926,7 +926,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
               type="button"
               onClick={handleSaveInterval}
               disabled={isSavingInterval}
-              className="bg-slate-800 hover:bg-slate-900 active:scale-98 disabled:opacity-50 text-white font-bold px-4 py-1.5 rounded-lg text-xs font-mono tracking-wider transition-all flex items-center justify-center gap-2 shadow-xs shrink-0"
+              className="w-full sm:w-auto touch-target bg-slate-800 hover:bg-slate-900 active:scale-98 disabled:opacity-50 text-white font-bold px-4 py-1.5 rounded-lg text-xs font-mono tracking-wider transition-all flex items-center justify-center gap-2 shadow-xs shrink-0"
             >
               {isSavingInterval ? (
                 <>
@@ -1001,7 +1001,7 @@ export const CeilingDimmerControl: React.FC<CeilingDimmerControlProps> = ({
             type="button"
             onClick={handleSend}
             disabled={isSending}
-            className="bg-teal-600 hover:bg-teal-700 active:scale-98 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-lg text-xs font-mono tracking-wider transition-all flex items-center justify-center gap-2 shadow-xs border border-teal-700"
+            className="w-full sm:w-auto touch-target bg-teal-600 hover:bg-teal-700 active:scale-98 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-lg text-xs font-mono tracking-wider transition-all flex items-center justify-center gap-2 shadow-xs border border-teal-700"
           >
             {isSending ? (
               <>
