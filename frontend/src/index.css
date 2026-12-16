@@ -441,3 +441,17 @@ dialog.node-inspect-dialog::backdrop {
   .node-table-wrapper tbody td:nth-child(9)::before { content: var(--label-9); }
   .node-table-wrapper tbody td:nth-child(10)::before { content: var(--label-10); }
 }
+
+/* Viewport-aware anchor-positioned calendar popover for Power Monitor date export */
+[popover].pzem-calendar-popover::backdrop {
+  background: rgba(11, 28, 48, 0.18);
+}
+
+@supports (position-area: block-end) {
+  [popover].pzem-calendar-popover {
+    inset: auto;
+    margin: 0.5rem 0 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}

@@ -3227,6 +3227,32 @@ def reset_pzem_energy():
         "timestamp": get_wita_now().isoformat(),
     })
 
+@app.route("/api/pzem/dates", methods=["GET"])
+def get_pzem_export_dates():
+    """Returns distinct recorded PZEM dates (WITA) with row counts."""
+    today_str = get_wita_now().strftime("%Y-%m-%d")
+    dates_list = []
+    try:
+        with sqlite3.connect(DB_PATH, timeout=10) as conn:
+            rows = conn.execute(
+                "SELECT date, COUNT(*) FROM pzem_records GROUP BY date ORDER BY date DESC"
+            ).fetchall()
+        for d_str, cnt in rows:
+            if not d_str:
+                continue
+            dates_list.append({
+                "date": d_str,
+                "count": int(cnt),
+                "is_today": d_str == today_str,
+            })
+    except Exception as e:
+        print(f"[PZEM DATES ERROR] {e}", flush=True)
+
+    return jsonify({
+        "today": today_str,
+        "dates": dates_list,
+    })
+
 def _query_pzem_export_rows(date_filter: str = "today"):
     wita_today = get_wita_now().strftime("%Y-%m-%d")
     resolved_date = wita_today if date_filter == "today" else str(date_filter or wita_today)

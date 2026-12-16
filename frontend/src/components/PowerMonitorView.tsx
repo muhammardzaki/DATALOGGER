@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Zap,
   RefreshCw,
@@ -11,6 +11,13 @@ import {
   CheckCircle2,
   AlertCircle,
   Activity,
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Archive,
+  Check,
+  FileText,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -26,7 +33,12 @@ import type {
   PzemChannelReading,
   PzemHistoryResponse,
 } from '../types/telemetry';
-import { fetchPzemHistory, resetPzemEnergy } from '../services/api';
+import {
+  fetchPzemHistory,
+  fetchPzemExportDates,
+  resetPzemEnergy,
+  type PzemExportDateInfo,
+} from '../services/api';
 
 interface PowerMonitorViewProps {
   liveData: PzemLiveData;
@@ -34,6 +46,47 @@ interface PowerMonitorViewProps {
 }
 
 type HistoryRange = '15M' | '1H' | '6H' | '24H';
+
+const MONTH_NAMES_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+const WEEKDAY_HEADERS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+function getWitaDateStr(offsetDays = 0, baseDateStr?: string): string {
+  const baseMs = baseDateStr
+    ? Date.parse(`${baseDateStr}T00:00:00Z`)
+    : Date.now() + 8 * 3600 * 1000;
+  return new Date(baseMs + offsetDays * 86400 * 1000).toISOString().slice(0, 10);
+}
+
+function formatDateIndonesian(dateStr: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const dt = new Date(`${dateStr}T00:00:00Z`);
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+function formatInputDisplayDate(dateStr: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const [y, m, d] = dateStr.split('-');
+  return `${d} / ${m} / ${y}`;
+}
 
 function fmtMetric(val: number | null | undefined, decimals: number, fallback = '—'): string {
   if (val === null || val === undefined || Number.isNaN(val)) return fallback;
@@ -76,6 +129,55 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
   const [resettingTarget, setResettingTarget] = useState<'kiri' | 'kanan' | 'all' | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  // Date-based export calendar picker states
+  const initialToday = useMemo(() => getWitaDateStr(0), []);
+  const [todayStr, setTodayStr] = useState<string>(initialToday);
+  const [datesInfo, setDatesInfo] = useState<PzemExportDateInfo[]>([]);
+  const [datesLoaded, setDatesLoaded] = useState(false);
+  const [selectedExportDate, setSelectedExportDate] = useState<string>(initialToday);
+  const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>(() => {
+    const [y, m] = initialToday.split('-').map(Number);
+    return { year: y, month: m - 1 };
+  });
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [downloadingDateExcel, setDownloadingDateExcel] = useState(false);
+  const [downloadingDateCsv, setDownloadingDateCsv] = useState(false);
+
+  const supportsNativePopover = useMemo(
+    () => typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover'),
+    []
+  );
+  const calendarContainerRef = useRef<HTMLDivElement>(null);
+  const calendarPopoverRef = useRef<HTMLDivElement>(null);
+  const yesterdayStr = useMemo(() => getWitaDateStr(-1, todayStr), [todayStr]);
+
+  const dateInfoMap = useMemo(() => {
+    const map: Record<string, PzemExportDateInfo> = {};
+    for (const item of datesInfo) {
+      map[item.date] = item;
+    }
+    return map;
+  }, [datesInfo]);
+
+  const loadExportDates = useCallback(async () => {
+    const res = await fetchPzemExportDates();
+    const resolvedToday = res.today || getWitaDateStr(0);
+    setTodayStr(resolvedToday);
+    setDatesInfo(res.dates || []);
+    setDatesLoaded(true);
+
+    if (res.dates && res.dates.length > 0) {
+      const hasToday = res.dates.some((d) => d.date === resolvedToday && d.count > 0);
+      const defaultDate = hasToday ? resolvedToday : res.dates[0].date;
+      setSelectedExportDate((prev) => {
+        if (prev && res.dates.some((d) => d.date === prev)) {
+          return prev;
+        }
+        return defaultDate;
+      });
+    }
+  }, []);
+
   const loadHistory = useCallback(async () => {
     setLoadingHistory(true);
     try {
@@ -89,6 +191,138 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
   useEffect(() => {
     loadHistory();
   }, [loadHistory, liveData.packets_received]);
+
+  useEffect(() => {
+    loadExportDates();
+  }, [loadExportDates, liveData.packets_received]);
+
+  // Sync open/closed state from native Popover API toggle events
+  useEffect(() => {
+    if (!supportsNativePopover) return;
+    const popEl = calendarPopoverRef.current;
+    if (!popEl) return;
+    const onToggle = (e: Event) => {
+      const toggleEvt = e as ToggleEvent;
+      setIsCalendarOpen(toggleEvt.newState === 'open');
+    };
+    popEl.addEventListener('toggle', onToggle);
+    return () => popEl.removeEventListener('toggle', onToggle);
+  }, [supportsNativePopover]);
+
+  // Fallback outside-click & Escape handling only when native Popover API is unavailable
+  useEffect(() => {
+    if (supportsNativePopover || !isCalendarOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (calendarContainerRef.current && !calendarContainerRef.current.contains(e.target as Node)) {
+        setIsCalendarOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsCalendarOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [supportsNativePopover, isCalendarOpen]);
+
+  const closeCalendarPopover = () => {
+    if (supportsNativePopover) {
+      const popEl = calendarPopoverRef.current as (HTMLDivElement & { hidePopover?: () => void }) | null;
+      if (popEl?.matches(':popover-open')) {
+        popEl.hidePopover?.();
+      }
+    } else {
+      setIsCalendarOpen(false);
+    }
+  };
+
+  const handleSelectExportDate = (dateStr: string) => {
+    if (dateStr > todayStr) return;
+    setSelectedExportDate(dateStr);
+    const [y, m] = dateStr.split('-').map(Number);
+    if (y && m) {
+      setCalendarMonth({ year: y, month: m - 1 });
+    }
+    closeCalendarPopover();
+  };
+
+  const shiftCalendarMonth = (delta: number) => {
+    setCalendarMonth((prev) => {
+      const next = new Date(Date.UTC(prev.year, prev.month + delta, 1));
+      return { year: next.getUTCFullYear(), month: next.getUTCMonth() };
+    });
+  };
+
+  const monthOptions = useMemo(() => {
+    const keys = new Set<string>();
+    const [ty, tm] = todayStr.split('-').map(Number);
+    for (let offset = -6; offset <= 0; offset++) {
+      const d = new Date(Date.UTC(ty, tm - 1 + offset, 1));
+      keys.add(`${d.getUTCFullYear()}-${String(d.getUTCMonth()).padStart(2, '0')}`);
+    }
+    for (const item of datesInfo) {
+      const [iy, im] = item.date.split('-').map(Number);
+      if (iy && im) {
+        keys.add(`${iy}-${String(im - 1).padStart(2, '0')}`);
+      }
+    }
+    keys.add(`${calendarMonth.year}-${String(calendarMonth.month).padStart(2, '0')}`);
+    return Array.from(keys)
+      .sort()
+      .map((k) => {
+        const [y, m] = k.split('-').map(Number);
+        return { value: k, year: y, month: m, label: `${MONTH_NAMES_ID[m]} ${y}` };
+      });
+  }, [todayStr, datesInfo, calendarMonth]);
+
+  const calendarCells = useMemo(() => {
+    const year = calendarMonth.year;
+    const month = calendarMonth.month;
+    const firstDay = new Date(Date.UTC(year, month, 1));
+    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const startOffset = firstDay.getUTCDay();
+    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+
+    const cells: Array<{
+      dateStr: string;
+      dayNum: number;
+      isCurrentMonth: boolean;
+      dayOfWeek: number;
+    }> = [];
+
+    for (let i = 0; i < totalCells; i++) {
+      const dt = new Date(Date.UTC(year, month, 1 - startOffset + i));
+      const dStr = dt.toISOString().slice(0, 10);
+      cells.push({
+        dateStr: dStr,
+        dayNum: dt.getUTCDate(),
+        isCurrentMonth: dt.getUTCMonth() === month && dt.getUTCFullYear() === year,
+        dayOfWeek: dt.getUTCDay(),
+      });
+    }
+    return cells;
+  }, [calendarMonth]);
+
+  const selectedDateInfo = dateInfoMap[selectedExportDate];
+
+  const handleDownloadDateExcel = () => {
+    if (!selectedExportDate) return;
+    setDownloadingDateExcel(true);
+    window.location.href = `/api/pzem/export-excel?date=${encodeURIComponent(selectedExportDate)}`;
+    setTimeout(() => setDownloadingDateExcel(false), 2500);
+  };
+
+  const handleDownloadDateCsv = () => {
+    if (!selectedExportDate) return;
+    setDownloadingDateCsv(true);
+    window.location.href = `/api/pzem/export?date=${encodeURIComponent(selectedExportDate)}`;
+    setTimeout(() => setDownloadingDateCsv(false), 2500);
+  };
 
   useEffect(() => {
     if (!confirmTarget) return;
@@ -307,29 +541,328 @@ export const PowerMonitorView: React.FC<PowerMonitorViewProps> = ({
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
+            type="button"
             onClick={() => {
               onRefreshLive();
               loadHistory();
+              loadExportDates();
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low hover:bg-surface-container border border-outline-variant/40 text-xs font-mono font-semibold text-on-surface"
+            className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low hover:bg-surface-container border border-outline-variant/40 text-xs font-mono font-semibold text-on-surface"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingHistory ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingHistory ? 'animate-spin' : ''}`} aria-hidden="true" />
             Refresh
           </button>
           <a
             href="/api/pzem/export?date=today"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low hover:bg-surface-container border border-outline-variant/40 text-xs font-mono font-semibold text-on-surface"
+            className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low hover:bg-surface-container border border-outline-variant/40 text-xs font-mono font-semibold text-on-surface"
           >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            CSV Hari Ini
           </a>
           <a
             href="/api/pzem/export-excel?date=today"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-primary-container hover:bg-primary text-white text-xs font-mono font-semibold shadow-sm"
+            className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-primary-container hover:bg-primary text-white text-xs font-mono font-semibold shadow-sm"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            Export Excel
+            <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+            Excel Hari Ini
           </a>
+        </div>
+      </div>
+
+      {/* Compact Date Picker Export Bar */}
+      <div className="bg-surface-container-lowest rounded shadow-sm border border-outline-variant/30 p-3.5 sm:p-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Left: Title + Calendar Popover Trigger + Quick Buttons */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-md bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                <Archive className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-on-surface flex flex-wrap items-center gap-2">
+                  <span>Unduh Data Daya per Tanggal</span>
+                  <span className="font-mono text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.2 rounded font-bold">
+                    {datesInfo.length} Hari Tersimpan
+                  </span>
+                </div>
+                <p className="text-[11px] text-on-surface-variant">
+                  Pilih tanggal di kalender. Titik <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 align-middle mx-0.5" /> menandakan tanggal memiliki data daya terekam.
+                </p>
+              </div>
+            </div>
+
+            <div ref={calendarContainerRef} className="relative flex flex-wrap items-center gap-2">
+              <button
+                id="pzem-calendar-trigger"
+                type="button"
+                aria-expanded={isCalendarOpen}
+                aria-controls="pzem-calendar-popover"
+                {...(supportsNativePopover ? ({ popovertarget: 'pzem-calendar-popover' } as any) : {})}
+                onClick={() => {
+                  if (!supportsNativePopover) {
+                    setIsCalendarOpen((open) => !open);
+                  }
+                }}
+                className={`touch-target flex items-center justify-between gap-3 px-3 py-2 rounded-md border text-xs font-mono font-bold transition-all min-w-[165px] ${
+                  isCalendarOpen
+                    ? 'border-blue-600 ring-2 ring-blue-500/20 bg-white text-slate-900'
+                    : 'border-slate-300 hover:border-blue-400 bg-slate-50 text-slate-800'
+                }`}
+              >
+                <span>{formatInputDisplayDate(selectedExportDate)}</span>
+                <CalendarIcon className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectExportDate(todayStr)}
+                className={`touch-target px-2.5 py-2 rounded-md border font-mono text-[11px] font-bold transition-colors ${
+                  selectedExportDate === todayStr
+                    ? 'bg-blue-600 text-white border-blue-700'
+                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                Hari Ini
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectExportDate(yesterdayStr)}
+                className={`touch-target px-2.5 py-2 rounded-md border font-mono text-[11px] font-bold transition-colors ${
+                  selectedExportDate === yesterdayStr
+                    ? 'bg-blue-600 text-white border-blue-700'
+                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                Kemarin
+              </button>
+
+              {(supportsNativePopover || isCalendarOpen) && (
+                <div
+                  ref={calendarPopoverRef}
+                  id="pzem-calendar-popover"
+                  role="region"
+                  aria-label="Kalender ekspor data daya PZEM"
+                  {...(supportsNativePopover ? ({ popover: 'auto' } as any) : {})}
+                  className={`${
+                    supportsNativePopover
+                      ? 'pzem-calendar-popover'
+                      : 'absolute top-full left-0 mt-2 z-50'
+                  } w-[308px] max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 p-3.5 select-none`}
+                >
+                  {/* Top Month Navigation */}
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <button
+                      type="button"
+                      onClick={() => shiftCalendarMonth(-1)}
+                      aria-label="Bulan sebelumnya"
+                      className="p-1.5 rounded-md hover:bg-slate-100 text-slate-600 transition-colors"
+                    >
+                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                    </button>
+
+                    <div className="relative flex items-center">
+                      <select
+                        aria-label="Pilih bulan dan tahun"
+                        value={`${calendarMonth.year}-${String(calendarMonth.month).padStart(2, '0')}`}
+                        onChange={(e) => {
+                          const [y, m] = e.target.value.split('-').map(Number);
+                          setCalendarMonth({ year: y, month: m });
+                        }}
+                        className="appearance-none bg-slate-100 hover:bg-slate-200/80 border border-slate-400/70 rounded-md pl-3 pr-7 py-1 text-xs font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        {monthOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-700 pointer-events-none absolute right-2" aria-hidden="true" />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => shiftCalendarMonth(1)}
+                      aria-label="Bulan berikutnya"
+                      className="p-1.5 rounded-md hover:bg-slate-100 text-slate-600 transition-colors"
+                    >
+                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  {/* Weekday Row */}
+                  <div className="grid grid-cols-7 text-center text-[11px] font-medium mb-1.5">
+                    {WEEKDAY_HEADERS_ID.map((w, idx) => (
+                      <div
+                        key={w}
+                        className={idx === 0 || idx === 6 ? 'text-rose-500' : 'text-slate-500'}
+                      >
+                        {w}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Day Cells Grid */}
+                  <div className="grid grid-cols-7 gap-1 text-xs">
+                    {calendarCells.map((cell) => {
+                      const info = dateInfoMap[cell.dateStr];
+                      const hasData = !!info && info.count > 0;
+                      const isTodayCell = cell.dateStr === todayStr;
+                      const isFutureCell = cell.dateStr > todayStr;
+                      const isSelected = cell.dateStr === selectedExportDate;
+                      const isWeekend = cell.dayOfWeek === 0 || cell.dayOfWeek === 6;
+
+                      return (
+                        <button
+                          key={cell.dateStr}
+                          type="button"
+                          disabled={isFutureCell}
+                          title={
+                            isFutureCell
+                              ? 'Tanggal mendatang'
+                              : hasData
+                              ? `${formatDateIndonesian(cell.dateStr)} • ${info.count.toLocaleString('id-ID')} baris data daya`
+                              : `${formatDateIndonesian(cell.dateStr)} • Tidak ada data daya`
+                          }
+                          aria-label={`${formatDateIndonesian(cell.dateStr)}${
+                            hasData ? `, ${info.count} baris data daya` : ', tidak ada data'
+                          }`}
+                          aria-pressed={isSelected}
+                          onClick={() => !isFutureCell && handleSelectExportDate(cell.dateStr)}
+                          className={`relative h-9 w-full rounded-md flex flex-col items-center justify-center transition-all focus-visible:outline-2 focus-visible:outline-blue-600 ${
+                            isSelected
+                              ? 'bg-blue-600 text-white font-bold ring-2 ring-blue-300 ring-offset-1'
+                              : isFutureCell
+                              ? `bg-slate-200/80 cursor-not-allowed ${
+                                  isWeekend ? 'text-rose-300' : 'text-slate-400'
+                                }`
+                              : hasData
+                              ? `bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 font-bold cursor-pointer ${
+                                  !cell.isCurrentMonth
+                                    ? 'opacity-70 text-emerald-700'
+                                    : isWeekend
+                                    ? 'text-rose-600'
+                                    : 'text-slate-900'
+                                }`
+                              : `hover:bg-slate-100 cursor-pointer ${
+                                  isTodayCell ? 'ring-1 ring-blue-400 ' : ''
+                                }${
+                                  !cell.isCurrentMonth
+                                    ? isWeekend
+                                      ? 'text-rose-300'
+                                      : 'text-slate-300'
+                                    : isWeekend
+                                    ? 'text-rose-500'
+                                    : 'text-slate-700'
+                                }`
+                          }`}
+                        >
+                          <span className="leading-none">{cell.dayNum}</span>
+                          {hasData && (
+                            <span
+                              className={`mt-0.5 w-1.5 h-1.5 rounded-full ${
+                                isSelected ? 'bg-white' : 'bg-emerald-500'
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Compact Legend & Quick Footer */}
+                  <div className="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-1.5 text-slate-600 font-medium">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                      <span>Terekam</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectExportDate(todayStr)}
+                        className="px-2 py-1 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold"
+                      >
+                        Hari Ini
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectExportDate(yesterdayStr)}
+                        className="px-2 py-1 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold"
+                      >
+                        Kemarin
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeCalendarPopover}
+                        className="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold"
+                      >
+                        Tutup
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Selected Date Info & Export Buttons */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="font-mono text-[11px] bg-slate-50 border border-slate-200 rounded px-3 py-1.5 text-slate-700">
+              <div className="font-bold text-slate-900">
+                {formatDateIndonesian(selectedExportDate)}
+              </div>
+              <div className="text-[10px] text-slate-500 flex items-center gap-1.5">
+                <span>
+                  {selectedDateInfo
+                    ? `${selectedDateInfo.count.toLocaleString('id-ID')} baris terekam`
+                    : datesLoaded
+                    ? '0 baris'
+                    : 'Memuat...'}
+                </span>
+                {selectedDateInfo?.is_today && (
+                  <span className="text-blue-700 font-bold">• Hari Ini</span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={datesLoaded && (!selectedDateInfo || selectedDateInfo.count === 0)}
+              onClick={handleDownloadDateExcel}
+              className="w-full sm:w-auto touch-target bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:border-slate-300 disabled:cursor-not-allowed active:scale-95 text-white px-3.5 py-2 rounded-md font-bold text-xs tracking-wide transition-all shadow-sm flex items-center justify-center gap-1.5 border border-emerald-700"
+            >
+              {downloadingDateExcel ? (
+                <>
+                  <Check className="w-3.5 h-3.5 animate-bounce" aria-hidden="true" />
+                  <span>MENGUNDUH...</span>
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>EXCEL ({selectedExportDate})</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={datesLoaded && (!selectedDateInfo || selectedDateInfo.count === 0)}
+              onClick={handleDownloadDateCsv}
+              className="w-full sm:w-auto touch-target bg-white hover:bg-slate-100 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-blue-700 px-3 py-2 rounded-md font-bold text-xs tracking-wide transition-all flex items-center justify-center gap-1.5 border border-blue-300"
+            >
+              {downloadingDateCsv ? (
+                <>
+                  <Check className="w-3.5 h-3.5 animate-bounce" aria-hidden="true" />
+                  <span>MENGUNDUH...</span>
+                </>
+              ) : (
+                <>
+                  <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>CSV</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
