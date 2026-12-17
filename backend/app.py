@@ -2214,9 +2214,21 @@ def get_lux_data():
     data = generate_telemetry_series(time_range=time_range, points=points)
     return jsonify(data)
 
+def _compute_age_sec(last_seen_iso, now_dt):
+    if not last_seen_iso:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(last_seen_iso))
+        if dt.tzinfo is None and now_dt.tzinfo is not None:
+            dt = dt.replace(tzinfo=now_dt.tzinfo)
+        return max(0, int((now_dt - dt).total_seconds()))
+    except Exception:
+        return None
+
 @app.route("/api/nodes", methods=["GET"])
 def get_nodes():
     """Returns metadata for all 16 transducer nodes with latest live voltages, lux (calibrated for ND 13), and enabled state."""
+    now_wita = get_wita_now()
     with LIVE_STATE_LOCK:
         res = []
         for nm in NODES_METADATA:
@@ -2229,17 +2241,20 @@ def get_nodes():
                 raw_lx = round(float(entry.get("current_lux", 0.0)), 2)
                 entry["raw_lux"] = raw_lx
                 entry["current_lux"] = apply_lux_calibration(nm["id"], raw_lx)
+                entry["age_sec"] = None
             elif nm["id"] not in SERIAL_DIAGNOSTICS["nodes_updated"]:
                 entry["status"] = "UNAVAILABLE"
                 entry["raw_lux"] = 0.0
                 entry["current_lux"] = 0.0
                 entry["last_seen"] = None
                 entry["voltage"] = 0.0
+                entry["age_sec"] = None
             else:
                 entry["status"] = "ONLINE"
                 raw_lx = round(float(entry.get("current_lux", 0.0)), 2)
                 entry["raw_lux"] = raw_lx
                 entry["current_lux"] = apply_lux_calibration(nm["id"], raw_lx)
+                entry["age_sec"] = _compute_age_sec(entry.get("last_seen_iso"), now_wita)
             if nm["id"] in ("ND_11", "ND_12"):
                 cfg = DIMMER_SAMPLING_CONFIG.get(nm["id"], {})
                 lux_cfg = DIMMER_LUX_CONFIG.get(nm["id"], {})
@@ -2278,6 +2293,7 @@ def get_system_status():
         sync_label = "MENUNGGU DATA ESP-NOW"
 
     pzem_snap = _build_pzem_snapshot()
+    now_wita = get_wita_now()
 
     return jsonify({
         "host": "Raspberry Pi 4 Model B (32GB / 8GB RAM)",
@@ -2309,8 +2325,12 @@ def get_system_status():
         "packet_loss_pct": 0.000,
         "bus_latency_ms": 1.42,
         "polling_interval_sec": 3,
+        "logger_interval_minutes": int(LOGGER_ACTIVE_INTERVAL),
+        "wita_hour": now_wita.hour,
+        "in_operational_hours": 8 <= now_wita.hour < 17,
+        "server_time_wita": now_wita.strftime("%H:%M:%S"),
         "cloudflare_tunnel": "CONNECTED (edge-lux-telem.internal)",
-        "utc_timestamp": get_wita_now().isoformat(),
+        "utc_timestamp": now_wita.isoformat(),
         "ups": ups_info,
         "pzem_online": pzem_snap["online"],
         "pzem_total_power_w": pzem_snap["total"]["p"],

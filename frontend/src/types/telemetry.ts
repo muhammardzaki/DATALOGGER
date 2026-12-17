@@ -55,6 +55,7 @@ export interface NodeMeta {
   last_sampled?: string;
   last_seen?: string;
   last_seen_iso?: string;
+  age_sec?: number | null;
 }
 
 export interface DimmerSamplingConfig {
@@ -117,6 +118,10 @@ export interface SystemStatus {
   packet_loss_pct: number;
   bus_latency_ms: number;
   polling_interval_sec: number;
+  logger_interval_minutes?: number;
+  wita_hour?: number;
+  in_operational_hours?: boolean;
+  server_time_wita?: string;
   cloudflare_tunnel: string;
   utc_timestamp: string;
   master_esp_connected?: boolean;

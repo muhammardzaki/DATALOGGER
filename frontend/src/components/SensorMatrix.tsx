@@ -25,12 +25,23 @@ interface SensorMatrixProps {
   latestPoint?: TelemetryPoint;
   nodesList?: NodeMeta[];
   onCommandSuccess?: () => void;
+  skippedNodesMap?: Record<string, number | null>;
+}
+
+function formatSkipDelay(sec: number | null | undefined): string {
+  if (sec === null || sec === undefined || Number.isNaN(sec)) return 'NO DATA';
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s}d`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem > 0 ? `${m}m${rem}d` : `${m}m`;
 }
 
 export const SensorMatrix: React.FC<SensorMatrixProps> = ({
   latestPoint,
   nodesList = NODES_LIST,
   onCommandSuccess,
+  skippedNodesMap,
 }) => {
   const [filter, setFilter] = useState<
     'all' | 'indoor' | 'ceiling' | 'outdoor' | 'battery' | 'mains' | 'active' | 'disabled'
@@ -315,24 +326,36 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
             }
           }
 
+          const isSkipped =
+            isEnabled &&
+            skippedNodesMap !== undefined &&
+            Object.prototype.hasOwnProperty.call(skippedNodesMap, node.id);
+          const skipAgeSec = isSkipped ? skippedNodesMap[node.id] : undefined;
+
           return (
             <div
               key={node.id}
               className={`rounded shadow-xs p-3 flex flex-col justify-between relative border transition-all font-mono ${
                 !isEnabled
                   ? 'bg-slate-100/70 border-dashed border-slate-300 opacity-65'
+                  : isSkipped
+                  ? 'bg-rose-50/75 border-rose-400 ring-1 ring-rose-300 hover:border-rose-500'
                   : isOnline
                   ? 'bg-surface-container-lowest border-outline-variant/30 hover:border-primary/60'
                   : 'bg-surface-container-lowest border-outline-variant/20 opacity-85'
               }`}
-              style={{ borderTop: `3px solid ${!isEnabled ? '#94a3b8' : isOnline ? node.color : '#cbd5e1'}` }}
+              style={{
+                borderTop: `3px solid ${
+                  !isEnabled ? '#94a3b8' : isSkipped ? '#e11d48' : isOnline ? node.color : '#cbd5e1'
+                }`,
+              }}
             >
               <div>
                 {/* Node ID & Status Beacon */}
                 <div className="flex items-center justify-between mb-1">
                   <span
                     className={`text-xs font-bold tracking-tight ${!isEnabled ? 'line-through text-slate-400' : ''}`}
-                    style={{ color: !isEnabled ? '#94a3b8' : isOnline ? node.color : '#64748b' }}
+                    style={{ color: !isEnabled ? '#94a3b8' : isSkipped ? '#be123c' : isOnline ? node.color : '#64748b' }}
                   >
                     {node.id.replace('_', ' ')}
                   </span>
@@ -340,6 +363,10 @@ export const SensorMatrix: React.FC<SensorMatrixProps> = ({
                     {!isEnabled ? (
                       <span className="text-slate-600 bg-slate-200 px-1 py-0.2 rounded font-bold border border-slate-300 flex items-center gap-0.5">
                         <PowerOff className="w-2.5 h-2.5" /> NONAKTIF
+                      </span>
+                    ) : isSkipped ? (
+                      <span className="text-rose-800 bg-rose-100 px-1.5 py-0.2 rounded font-bold border border-rose-300 animate-pulse">
+                        TERSKIP {formatSkipDelay(skipAgeSec)}
                       </span>
                     ) : isOnline && node.last_seen ? (
                       <span className="text-emerald-700 bg-emerald-50 px-1 py-0.2 rounded font-bold border border-emerald-200">

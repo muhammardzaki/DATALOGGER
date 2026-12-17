@@ -13,6 +13,7 @@ import { NodeManagementView } from './components/NodeManagementView';
 import { ExportDataView } from './components/ExportDataView';
 import { CloudConfigView } from './components/CloudConfigView';
 import { SerialMonitorModal } from './components/SerialMonitorModal';
+import { NodeSkipAlarmBar } from './components/NodeSkipAlarmBar';
 import type { TelemetryPoint, SystemStatus, NodeMeta, PzemLiveData } from './types/telemetry';
 import { NODES_LIST } from './data/nodesData';
 import {
@@ -55,6 +56,7 @@ export function App() {
   const [secondsUntilPoll, setSecondsUntilPoll] = useState(3);
   const [pzemLive, setPzemLive] = useState<PzemLiveData>(DEFAULT_PZEM_LIVE);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [skippedNodesMap, setSkippedNodesMap] = useState<Record<string, number | null>>({});
 
   const loadPzem = useCallback(async () => {
     try {
@@ -175,6 +177,13 @@ export function App() {
             onOpenTerminal={() => setIsTerminalOpen(true)}
           />
 
+          {/* Skipped-Node Audio & Visual Alarm Strip */}
+          <NodeSkipAlarmBar
+            nodesList={nodesList}
+            systemStatus={systemStatus}
+            onSkippedChange={setSkippedNodesMap}
+          />
+
           {/* Primary View Container */}
           <div className="px-3 sm:px-6 space-y-4 sm:space-y-6">
             {activeTab === 'dashboard' && (
@@ -291,6 +300,7 @@ export function App() {
                   latestPoint={latestPoint}
                   nodesList={nodesList}
                   onCommandSuccess={loadData}
+                  skippedNodesMap={skippedNodesMap}
                 />
               </>
             )}
